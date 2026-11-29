@@ -13,6 +13,19 @@ reviews and real runs. 0.6.1 is rc.2 with only release metadata changed.
 - GitHub accepted `queue: max` when 0.6.1 was published; the queueing of several waiting runs wasn't exercised.
 - The supply-chain checks still have no merge veto: in the rulesets read after the release, the only required status
   checks are still `Build` and `PIT`.
+- Gzip decoding, after the fix for
+  [GHSA-37pv-8c5v-wqvw](https://github.com/leanish/sqs-codec/security/advisories/GHSA-37pv-8c5v-wqvw):
+  - **A valid member followed by a header that parses, then missing or truncated data or trailer, is refused** with
+    `CompressionException`, including when the payload ends right after that header (a malformed or truncated next
+    header still ends the stream). 0.6.0 refused it on Corretto 25.0.1; on Corretto 17.0.19 and 21.0.11 it
+    could accept such a tail of 18 bytes or fewer when it was already in `GZIPInputStream`'s 512-byte buffer, so the
+    outcome depended on where the tail fell. It takes a hand-built or damaged payload: `GzipCompressor` and tools that
+    write whole members don't produce it. Claude recommended treating it as non-blocking in the review, and rc.2 kept
+    the strict refusal on purpose.
+  - **PIT's surviving mutation in `GzipMembers` removes `Inflater::end`,** so the tests don't detect the loss of
+    explicit native cleanup. The shipped code does it in a `finally` block, on success and failure.
+  - **Reserved gzip FLG bits (5 to 7) aren't rejected:** the member loop ignores them. Whether that matches
+    `GZIPInputStream` on the reviewed JDKs is unverified.
 
 ## 0.6.0
 
@@ -59,10 +72,10 @@ Entries marked "Fixed in 0.6.1" or "Partly fixed in 0.6.1" changed in that relea
 - **Non-canonical spellings of `v=1`** (`01`, `+1`), which 0.5.x accepted, are refused. The 0.5.x interceptor wrote
   canonical `1` when it created metadata, but it forwarded other spellings unchanged, and other encoders can produce
   them. Such messages in retained or relayed traffic now fail their receive.
-- **A gzip member followed by a malformed member header.** On the reviewed JDKs, `GZIPInputStream` can treat the
-  malformed header as the end of the stream after a valid member, as in 0.5.x. That prefix reaches the application if
-  it passes the remaining receive checks: the applicable length and checksum checks, the decoded-byte limit and UTF-8
-  validation.
+- **A gzip member followed by a malformed member header.** After a valid member, the member loop treats a malformed
+  or truncated next header as the end of the stream, as `GZIPInputStream` did in 0.6.0 and 0.5.x on the reviewed JDKs.
+  That prefix reaches the application if it passes the remaining receive checks: the applicable length and checksum
+  checks, the decoded-byte limit and UTF-8 validation.
 - **A decoded SDK message keeps its wire metadata.** Only `Message.body()` is replaced, as in 0.5.x, so `md5OfBody` and
   `x-codec-meta` still describe the encoded body. Resending the decoded body with the old codec attributes can fail
   validation, or trigger another decode that changes the delivered body. A relay has two safe options. It can forward

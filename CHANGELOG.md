@@ -6,6 +6,11 @@ All notable changes to this project are documented in this file.
 
 ## 0.6.1 - 2026-11-22
 
+### Security
+- Gzip payloads made of many empty members could exhaust a consumer's thread stack on receive (`StackOverflowError`)
+  below `maxDecodedPayloadBytes`, failing that receive each time the message was delivered. 0.6.1 decodes gzip members
+  in a loop. See [GHSA-37pv-8c5v-wqvw](https://github.com/leanish/sqs-codec/security/advisories/GHSA-37pv-8c5v-wqvw).
+
 ### Changed
 - When zstd's one-step retry (for 0.5.x frames whose window streaming refuses) reports that its largest permitted
   output array is too small, `DecompressedPayloadTooLargeException` now says that (`zstd's one-step decoder reported

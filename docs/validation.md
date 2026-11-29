@@ -25,6 +25,9 @@ Sol check of its changes in the same thread.
 | rc.1 | 2026-11-22 | Reviewers asked for narrower wording in comments, test text and a README example; rc.2 changed no production code. |
 | rc.2 | 2026-11-22 | No blocker remained: released. |
 
+Three changes on `main` went into the release: #218, #219, and the gzip fix for
+[GHSA-37pv-8c5v-wqvw](https://github.com/leanish/sqs-codec/security/advisories/GHSA-37pv-8c5v-wqvw), merged from the
+advisory's temporary private fork in [`d5e124a`](https://github.com/leanish/sqs-codec/commit/d5e124a).
 rc.2's tree is the same as `main`'s just before the release PR (#220), which changed only the version and the
 CHANGELOG headings.
 
@@ -41,7 +44,14 @@ CHANGELOG headings.
 - **rc.1**
   - All three Haiku reviewers and Sol asked for the PIT evidence on JDK 17 to be repeated on the candidate. The rerun
     showed all 22 worker `java.home` lines on Corretto 17.0.19.
-  - All three Haiku reviewers and Sol asked for narrower wording in comments and test text, which rc.2 made.
+  - All three Haiku reviewers and Sol asked for narrower wording in comments and test text, which rc.2 made, for the
+    cooldown between the package and the advisory: rc.1's `GzipMembers` class Javadoc gave the stack rationale and a
+    test comment sized its fixture to an SQS body. rc.2 narrowed the Javadoc, dropped that comment and raised two
+    tests' member counts from 39,000 to 50,000.
+  - Sol found that the member loop refuses a valid gzip member followed by a header that parses, followed by missing
+    or truncated data or trailer, which 0.6.0 on JDK 17 and 21 could accept depending on where that tail fell in its
+    buffer. Claude recommended treating it as non-blocking (only a hand-built or damaged payload has that shape, and
+    it's refused, not decoded wrongly), and rc.2 kept the strict refusal on purpose. `docs/coverage-gaps.md` records it.
   - Sol found that a README example's comment missed the new retry-exhaustion refusal, fixed in rc.2.
   - Claude dismissed Haiku findings already settled in #218 and #219 (snappy advisory records, zstd wording); Sol
     agreed with those dispositions.
@@ -68,10 +78,15 @@ Haiku's 2.82M input is 2.40M cache reads, 0.42M cache writes and about 200 ordin
   - A fresh consumer resolved the candidate from Maven local only. Calling the interceptor directly, checksum-only,
     gzip and zstd messages round-tripped, and over-limit fresh sends were refused by the code-unit pre-check and by the
     byte check.
+  - A gzip harness decoded a synthetic payload of 39,000 empty gzip members (780,000 bytes) on Corretto 17.0.19,
+    21.0.11 and 25.0.1 with the default thread stack: the published 0.6.0 jar threw `StackOverflowError` on each, and
+    the candidate's jar decoded 0 bytes.
+  - The private fork ran no CI, so hosted CI ran on `main` after the fix was merged.
 - **rc.2**
   - The same build on JDK 25 and the tests on JDK 17 and 21 passed, with the same counts.
   - Its jar's 46 class files were byte-identical to rc.1's; the consumer run and the JDK 17 PIT run weren't repeated.
-- **On `main` before the release PR:** hosted CI passed (Build, PIT, CodeQL, supply-chain, dependency graph).
+- **On `main` after the gzip fix's merge, before the release PR:** hosted CI passed (Build, PIT, CodeQL, supply-chain,
+  dependency graph).
 - **The release itself:**
   - #220's `clean check` passed: 427 tests across 15 suites, including the 8 LocalStack integration tests, with no
     skips. CI passed on #220 and on the merge commit.

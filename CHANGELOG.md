@@ -4,6 +4,21 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Security
+- Upgraded `com.github.luben:zstd-jni` from `1.5.7-28` to `1.6.0-2`:
+  - it bundles zstd `1.6.0`, which fixes [CVE-2026-124851](https://www.cve.org/CVERecord?id=CVE-2026-124851): in zstd
+    `1.5.1` to `1.5.7`, a crafted frame could make decoded output include up to 64 KiB (by default) of uninitialized
+    memory, or of data from earlier decompressions with the same context. This library decodes zstd payloads on
+    receive and creates a new decompression context for each payload;
+  - it also has the fixes for the ten advisories published in zstd-jni's repository on 2026-11-25 and 2026-12-12, on
+    contexts, dictionaries or streams shared between threads, a leak while loading dictionaries, reentrant stream
+    closes, and input streams that report a wrong read count. This library shares no zstd context or stream between
+    threads, uses no dictionaries, and reads from its own in-memory stream.
+
+### Changed
+- Upgraded the Gradle wrapper from `9.9.1` to `9.9.4`, `software.amazon.awssdk:bom` (compile-only and tests) from
+  `2.57.13` to `2.60.4`, and `gradle/actions` from `v6.4.1` to `v6.5.0`.
+
 ## 0.6.1 - 2026-11-22
 
 ### Security

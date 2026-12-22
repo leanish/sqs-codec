@@ -17,7 +17,8 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 - Upgraded the Gradle wrapper from `9.9.1` to `9.9.4`, `software.amazon.awssdk:bom` (compile-only and tests) from
-  `2.57.13` to `2.60.4`, and `gradle/actions` from `v6.4.1` to `v6.5.0`.
+  `2.57.13` to `2.60.4`, `gradle/actions` from `v6.4.1` to `v6.5.0`, and java-conventions (build checks and publishing
+  workflow) from `0.7.0` to `0.7.1`.
 
 ## 0.6.1 - 2026-11-22
 

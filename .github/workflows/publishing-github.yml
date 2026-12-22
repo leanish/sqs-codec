@@ -34,6 +34,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: leanish/java-conventions/.github/workflows/publishing-github-packages.yml@06c253432b0c7fbbf195033558e8a483c4b04047 # v0.7.0
+    uses: leanish/java-conventions/.github/workflows/publishing-github-packages.yml@8318ee72cd271c527bc68846a8dd723bb511a09c # v0.7.1
     with:
       coordinates: io/github/leanish/sqs-codec

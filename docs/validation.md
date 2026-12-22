@@ -26,30 +26,31 @@ release PR (#233) changed only the version and the CHANGELOG heading.
 - **Haiku** (claims, checklist, gaps): no blocker. It found that the CHANGELOG left out the Mockito upgrade, which was
   added after the release. Its other findings were rebutted with evidence, already documented, or left as limits of the
   evidence.
-- **Sol**, unprimed: no blocker. It decoded the messages saved by both versions on its own, and corrected how the PIT
-  result was reported: 300 mutations killed and 3 timed out, not 303 killed.
-- **Astra**, last review: no blocker. It checked the zstd version in the native libraries of all 18 platforms, and that
-  the messages written by the two versions are identical byte for byte. It also counted how many of them were really
-  compressed.
+- **Sol**, unprimed: no blocker. It found that the messages saved by the two versions are identical byte for byte,
+  decoded 38 of the 40 on its own (all but the two snappy ones), and corrected how the PIT result was reported: 300
+  mutations killed and 3 timed out, not 303 killed.
+- **Astra**, last review: no blocker. It decoded all 40, with their checksums and declared lengths, and counted how many
+  were really compressed. It also checked the zstd version in the native libraries of all 18 platforms, in both jars.
 
 ### Rough cost per model
 
 | Reviewer | Calls | Input tokens | Of which uncached | Output tokens |
 | --- | --- | --- | --- | --- |
-| Haiku | 3 reviews | 110K in total, input and output | - | - |
-| Sol | 1 call | 3.71M | 0.15M | 19K |
-| Astra | 1 call | 1.72M | 0.17M | 6K |
+| Sol | 1 review | 3.71M | 0.15M | 19K |
+| Astra | 1 review | 1.72M | 0.17M | 6K |
+
+The three Haiku reviews used 110K tokens, input and output together.
 
 ### Real runs
 
 - **rc.1**
-  - `./gradlew clean build pitest` on JDK 25 passed: 427 tests, none skipped, including the 8 LocalStack integration
-    tests. PIT detected 303 of 306 mutations, counting timeouts.
+  - `./gradlew clean build pitest publishToMavenLocal` on JDK 25 passed: 427 tests, none skipped, including the 8
+    LocalStack integration tests. PIT detected 303 of 306 mutations, counting timeouts.
   - `test` with the JDK 17 and JDK 21 properties: 427 tests each, none skipped or failed.
   - A consumer called the interceptor directly with 40 synthetic messages: 10 configurations by 4 payloads. The
     published 0.6.1 read the candidate's 40 and the candidate read 0.6.1's 40, all equal to the originals. 21 of them
-    used zstd, 3 gzip and 2 snappy; the other 14 were sent uncompressed, some by configuration and some because
-    compressing made them larger.
+    used zstd, 3 gzip and 2 snappy; the other 14 were sent uncompressed, some by configuration and some because the
+    compressed and encoded body wasn't smaller.
   - The same consumer's over-limit send and receive, and a receive with a damaged body, were refused with the expected
     exceptions.
   - On `main`, Build, CodeQL and the dependency graph passed. PIT passed on its second attempt; the first got an HTTP

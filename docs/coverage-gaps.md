@@ -6,12 +6,13 @@ agreed.
 ## 0.6.2
 
 Reviewed: the full change from `v0.6.1` to `v0.6.2-rc.1`. `docs/validation.md` lists the reviews and real runs. 0.6.2 is
-rc.1 with only release metadata changed, and no Java source changed since 0.6.1, so the entries below still apply.
+rc.1 with only release metadata changed. No Java source changed since 0.6.1, but zstd-jni did; the older entries weren't
+re-checked one by one against 0.6.2.
 
 - **`supply-chain` fails on `main`,** as it has since 2026-12-04, for advisories that only a package's own repository
-  publishes. None is new in 0.6.2:
-  - 23 are for Netty 4.1.138, which the AWS SDK brings to the compile-only and test classpaths (#225 to #229). The
-    published POM and Gradle module don't include it.
+  publishes. The 24 were already listed in #224 to #229 before the upgrade:
+  - 23 are for Netty 4.1.138, which the AWS SDK brings to the tests' runtime classpath (#225 to #229). The published POM
+    and Gradle module don't include it.
   - One is for zstd-jni 1.6.0-2
     ([GHSA-gr85-4c6v-vhc8](https://github.com/luben/zstd-jni/security/advisories/GHSA-gr85-4c6v-vhc8)), which it lists
     both as affected and as the fix. The published jar has the synchronization it asks for, and this library uses no

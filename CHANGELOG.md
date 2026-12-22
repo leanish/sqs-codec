@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## 0.6.2 - 2026-12-22
+
 ### Security
 - Upgraded `com.github.luben:zstd-jni` from `1.5.7-28` to `1.6.0-2`:
   - it bundles zstd `1.6.0`, which fixes [CVE-2026-124851](https://www.cve.org/CVERecord?id=CVE-2026-124851): in zstd

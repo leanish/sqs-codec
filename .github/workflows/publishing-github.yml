@@ -1,6 +1,8 @@
-name: Publishing GitHub Packages
+name: Publishing GitHub Packages and Maven Central
 
-# Checks, then publishes through java-conventions' reusable workflow, which keeps Gradle away from the write token.
+# Checks, then publishes through java-conventions' reusable workflow, which keeps Gradle away from the write token, the
+# signing key and Maven Central's token. A release's last step is a person's, in Maven Central's portal: see
+# docs/maven-central.md.
 
 on:
   workflow_dispatch:
@@ -34,6 +36,13 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: leanish/java-conventions/.github/workflows/publishing-github-packages.yml@06c253432b0c7fbbf195033558e8a483c4b04047 # v0.7.0
+    uses: leanish/java-conventions/.github/workflows/publishing-github-packages.yml@395254aa254dbf8af26b7ed3cbfbde0142869171 # maven-central-job, unreleased: pin the release that has it before merging
     with:
       coordinates: io/github/leanish/sqs-codec
+      maven-central: true
+    # The `maven-central` environment's: only the job that runs in it gets their values.
+    secrets:
+      MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+      MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+      MAVEN_SIGNING_KEY: ${{ secrets.MAVEN_SIGNING_KEY }}
+      MAVEN_SIGNING_PASSPHRASE: ${{ secrets.MAVEN_SIGNING_PASSPHRASE }}

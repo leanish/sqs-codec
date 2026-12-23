@@ -51,6 +51,7 @@ val testRuntimeLauncher = project.extensions.getByType<JavaToolchainService>().l
 }
 
 tasks.withType<Test>().configureEach {
+    // The JDK the workflow matrix asks for, whichever one runs Gradle.
     javaLauncher.set(testRuntimeLauncher)
     // Enables native access for zstd-jni on runtimes that restrict it (warnings now, failures in a future JDK).
     jvmArgs("--enable-native-access=ALL-UNNAMED")

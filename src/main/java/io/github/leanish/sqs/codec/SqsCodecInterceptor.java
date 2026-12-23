@@ -222,7 +222,8 @@ public class SqsCodecInterceptor implements ExecutionInterceptor {
     private EncodedMessage encode(String originalBody, Map<String, MessageAttributeValue> originalAttributes) {
         CodecConfiguration configuration = configuration();
         boolean limited = shouldDecode(configuration);
-        // Every UTF-16 code unit takes at least one UTF-8 byte, so this refuses a huge body without converting it.
+        // Refused here because a receiver with this limit would fail its whole receive. Every UTF-16 code unit takes at
+        // least one UTF-8 byte, so this first check refuses a huge body without converting it.
         if (limited && originalBody.length() > maxDecodedPayloadBytes) {
             throw DecompressedPayloadTooLargeException.outboundCodeUnitsOverLimit(
                     originalBody.length(),
@@ -248,6 +249,7 @@ public class SqsCodecInterceptor implements ExecutionInterceptor {
             validateChecksum(configuration, requiredChecksumValue(metadata), payloadBytes);
         }
         if (shouldDecode(configuration)) {
+            // Refused here because a receiver would refuse it and fail its whole receive.
             requireUtf8(payloadBytes);
         }
     }

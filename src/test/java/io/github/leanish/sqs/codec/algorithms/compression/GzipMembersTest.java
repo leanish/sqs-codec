@@ -62,7 +62,7 @@ class GzipMembersTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("refusedPayloads")
-    void decompress_refusesWhatGzipInputStreamRefusesForTheSameReason(String description, byte[] payload) {
+    void decompress_refusesWithTheSameExceptionTypeAsGzipInputStream(String description, byte[] payload) {
         Throwable reason = catchThrowable(() -> gzipInputStream(payload));
 
         assertThat(reason).isInstanceOf(IOException.class);

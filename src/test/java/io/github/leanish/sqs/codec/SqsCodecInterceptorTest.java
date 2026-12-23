@@ -1774,15 +1774,15 @@ class SqsCodecInterceptorTest {
         Map<String, MessageAttributeValue> attributes = Map.of(
                 CodecAttributes.META, MessageAttributeUtils.stringAttribute(
                         "v=1.3;c=zstd;e=base64;h=none;l=" + PAYLOAD.getBytes(StandardCharsets.UTF_8).length));
-        SendMessageRequest request = SendMessageRequest.builder()
-                .messageBody(compressedBody(CompressionAlgorithm.ZSTD, PAYLOAD))
-                .messageAttributes(attributes)
+        String body = compressedBody(CompressionAlgorithm.ZSTD, PAYLOAD);
+        SendMessageRequest single = SendMessageRequest.builder().messageBody(body).messageAttributes(attributes).build();
+        SendMessageBatchRequest batch = SendMessageBatchRequest.builder()
+                .entries(SendMessageBatchRequestEntry.builder().id("1").messageBody(body).messageAttributes(attributes).build())
                 .build();
+        SqsCodecInterceptor interceptor = SqsCodecInterceptor.defaultInterceptor();
 
-        SendMessageRequest sent = (SendMessageRequest) SqsCodecInterceptor.defaultInterceptor()
-                .modifyRequest(new ModifyRequestContext(request), new ExecutionAttributes());
-
-        assertThat(sent).isSameAs(request);
+        assertThat(interceptor.modifyRequest(new ModifyRequestContext(single), new ExecutionAttributes())).isSameAs(single);
+        assertThat(interceptor.modifyRequest(new ModifyRequestContext(batch), new ExecutionAttributes())).isEqualTo(batch);
     }
 
     @Test

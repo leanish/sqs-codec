@@ -19,7 +19,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class DocumentedVersionTest {
 
-    private static final Pattern INSTALL_SNIPPET = Pattern.compile("\"io\\.github\\.leanish:sqs-codec:([^\"]*)\"");
+    private static final Pattern INSTALL_SNIPPET = Pattern.compile("io\\.github\\.leanish:sqs-codec:([^\"'`\\s]*)");
     private static final Pattern RELEASE_HEADING = Pattern.compile("## (\\d+\\.\\d+\\.\\d+) - \\d{4}-\\d{2}-\\d{2}");
 
     @ParameterizedTest

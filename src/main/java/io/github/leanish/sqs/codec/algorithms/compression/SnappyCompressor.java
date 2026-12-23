@@ -33,10 +33,8 @@ public class SnappyCompressor implements Compressor {
     public byte[] decompress(byte[] payload, int maxLength) {
         BoundedReads.requireNonNegative(maxLength);
         try {
-            // Snappy allocates the length a payload declares, so that length is checked before the decoded output array is
-            // allocated. Snappy itself parses and checks the header first, refusing one it can't read or a length
-            // implausible for the payload (a CompressionException here); the negative check only guards against a
-            // dependency returning a declared length past Integer.MAX_VALUE.
+            // Checked before uncompressing because snappy allocates whatever length the payload declares. It refuses
+            // lengths past Integer.MAX_VALUE itself; the negative check is in case a later version doesn't.
             int declaredLength = Snappy.uncompressedLength(payload);
             if (declaredLength < 0 || declaredLength > maxLength) {
                 throw DecompressedPayloadTooLargeException.declaredOverLimit(
@@ -59,7 +57,6 @@ public class SnappyCompressor implements Compressor {
      */
     @Deprecated(since = "0.6.0")
     @Override
-    // Declared again so code that looks the 0.5.x method up on this class (getDeclaredMethod) still finds it.
     public byte[] decompress(byte[] payload) {
         return Compressor.super.decompress(payload);
     }

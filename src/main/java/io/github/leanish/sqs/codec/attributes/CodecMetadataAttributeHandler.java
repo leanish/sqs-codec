@@ -25,12 +25,11 @@ import software.amazon.awssdk.services.sqs.model.MessageAttributeValue;
 public class CodecMetadataAttributeHandler {
 
     private static final Pattern VERSION_ONE_OR_MINOR = Pattern.compile("1(?:\\.(?:0|[1-9][0-9]*))?");
+    private static final int ABSENT_RAW_LENGTH = -1;
 
     private final CodecConfiguration configuration;
     @Nullable
     private final String checksumValue;
-    // The raw payload length (l), -1 when absent: written exactly when the payload is compressed; on read, a compressed
-    // payload may lack it (0.5.x writers could omit it), and it's ignored without compression.
     private final int rawLength;
 
     private CodecMetadataAttributeHandler(
@@ -65,7 +64,9 @@ public class CodecMetadataAttributeHandler {
                 effectiveConfiguration.encodingAlgorithm(),
                 effectiveConfiguration.checksumAlgorithm());
         String checksumValue = checksumValue(effectiveConfiguration.checksumAlgorithm(), payloadBytes);
-        int rawLength = effectiveConfiguration.compressionAlgorithm() == CompressionAlgorithm.NONE ? -1 : payloadBytes.length;
+        int rawLength = effectiveConfiguration.compressionAlgorithm() == CompressionAlgorithm.NONE
+                ? ABSENT_RAW_LENGTH
+                : payloadBytes.length;
         return new CodecMetadataAttributeHandler(
                 effectiveConfiguration,
                 checksumValue,
@@ -125,7 +126,7 @@ public class CodecMetadataAttributeHandler {
      * @return the declared raw length, or empty
      */
     public OptionalInt rawLength() {
-        return rawLength < 0 ? OptionalInt.empty() : OptionalInt.of(rawLength);
+        return rawLength == ABSENT_RAW_LENGTH ? OptionalInt.empty() : OptionalInt.of(rawLength);
     }
 
     /**
@@ -172,7 +173,7 @@ public class CodecMetadataAttributeHandler {
 
         validateCompressionEncoding(metadataValue, compressionAlgorithm, encodingAlgorithm);
         validateNonNoOpMetadata(compressionAlgorithm, encodingAlgorithm, checksumAlgorithm);
-        int rawLength = compressionAlgorithm == CompressionAlgorithm.NONE ? -1 : parseRawLength(values);
+        int rawLength = compressionAlgorithm == CompressionAlgorithm.NONE ? ABSENT_RAW_LENGTH : parseRawLength(values);
         String checksumValue = parseChecksumValue(values, checksumAlgorithm);
         CodecConfiguration configuration = new CodecConfiguration(
                 version,
@@ -190,24 +191,22 @@ public class CodecMetadataAttributeHandler {
         if (versionValue == null) {
             throw UnsupportedCodecMetadataException.missingKey(CodecAttributes.META_VERSION_KEY);
         }
-        // "1" or "1.<minor>", exactly as written ("01", "+1" or "1.01" aren't). A minor only adds what an earlier minor's
-        // reader can ignore, so every 1.y reads as 1; the minor is matched as text, never parsed, so no value overflows.
+        // A minor only adds what an earlier minor's reader can ignore, so every 1.y reads as 1.
         if (VERSION_ONE_OR_MINOR.matcher(versionValue).matches()) {
             return CodecAttributes.VERSION_VALUE;
         }
         throw UnsupportedCodecMetadataException.unsupportedVersion(versionValue);
     }
 
-    /** The raw length, as 0.5.x read it: missing, blank, negative or unparseable is absent. */
     private static int parseRawLength(Map<String, String> values) {
         String rawLengthValue = values.get(CodecAttributes.META_RAW_LENGTH_KEY);
         if (rawLengthValue == null || rawLengthValue.isBlank()) {
-            return -1;
+            return ABSENT_RAW_LENGTH;
         }
         try {
-            return Math.max(Integer.parseInt(rawLengthValue), -1);
+            return Math.max(Integer.parseInt(rawLengthValue), ABSENT_RAW_LENGTH);
         } catch (NumberFormatException e) {
-            return -1;
+            return ABSENT_RAW_LENGTH;
         }
     }
 
@@ -303,7 +302,6 @@ public class CodecMetadataAttributeHandler {
         return isKnownKey(key)
                 && value.isEmpty()
                 && !CodecAttributes.META_CHECKSUM_VALUE_KEY.equals(key)
-                // Ignored without compression, and read as absent with it.
                 && !CodecAttributes.META_RAW_LENGTH_KEY.equals(key);
     }
 
@@ -328,7 +326,7 @@ public class CodecMetadataAttributeHandler {
         if (checksumValue != null) {
             metadataValue.append(";s=").append(checksumValue);
         }
-        if (configuration.compressionAlgorithm() != CompressionAlgorithm.NONE && rawLength >= 0) {
+        if (configuration.compressionAlgorithm() != CompressionAlgorithm.NONE && rawLength != ABSENT_RAW_LENGTH) {
             metadataValue.append(";l=").append(rawLength);
         }
         return metadataValue.toString();

@@ -73,9 +73,6 @@ public class SqsCodecInterceptor implements ExecutionInterceptor {
     private final EncodingAlgorithm encodingAlgorithm;
     private final ChecksumAlgorithm checksumAlgorithm;
     private final boolean skipCompressionWhenLarger;
-    // The most bytes a payload may decode to, wherever this interceptor decodes one (received messages, and pre-encoded
-    // messages it validates before sending), and the most a fresh payload it compresses or encodes may have. A
-    // compressed payload that declares a usable raw length (l) must decode to exactly that length.
     private final int maxDecodedPayloadBytes;
 
     private SqsCodecInterceptor(
@@ -182,7 +179,6 @@ public class SqsCodecInterceptor implements ExecutionInterceptor {
     @SuppressWarnings("DuplicatedCode") // known but sadly SendMessageRequest and SendMessageBatchRequestEntry are not polymorphic
     private SendMessageRequest encodeSendMessage(SendMessageRequest request) {
         if (CodecMetadataAttributeHandler.hasCodecAttributes(request.messageAttributes())) {
-            // Already codec-processed upstream; avoid double-processing or overwriting attributes (if valid)
             validateOutboundAttributeCount(request.messageAttributes());
             validateOutboundPreEncodedPayload(request.messageBody(), request.messageAttributes());
             return request;
@@ -210,7 +206,6 @@ public class SqsCodecInterceptor implements ExecutionInterceptor {
     @SuppressWarnings("DuplicatedCode") // known but sadly SendMessageRequest and SendMessageBatchRequestEntry are not polymorphic
     private SendMessageBatchRequestEntry encodeSendMessageEntry(SendMessageBatchRequestEntry entry) {
         if (CodecMetadataAttributeHandler.hasCodecAttributes(entry.messageAttributes())) {
-            // Already codec-processed upstream; avoid double-processing or overwriting attributes (if valid)
             validateOutboundAttributeCount(entry.messageAttributes());
             validateOutboundPreEncodedPayload(entry.messageBody(), entry.messageAttributes());
             return entry;
@@ -227,10 +222,7 @@ public class SqsCodecInterceptor implements ExecutionInterceptor {
     private EncodedMessage encode(String originalBody, Map<String, MessageAttributeValue> originalAttributes) {
         CodecConfiguration configuration = configuration();
         boolean limited = shouldDecode(configuration);
-        // Refused before compressing or encoding, rather than sending a message that receivers with this limit refuse,
-        // failing their whole receive. Checked on the configured codec, before skipCompressionWhenLarger could fall back
-        // to sending it as is, so the rule doesn't depend on how well the payload compresses. Every UTF-16 code unit
-        // takes at least one UTF-8 byte, so a body with more code units than the limit is refused before converting it.
+        // Every UTF-16 code unit takes at least one UTF-8 byte, so this refuses a huge body without converting it.
         if (limited && originalBody.length() > maxDecodedPayloadBytes) {
             throw DecompressedPayloadTooLargeException.outboundCodeUnitsOverLimit(
                     originalBody.length(),
@@ -256,7 +248,6 @@ public class SqsCodecInterceptor implements ExecutionInterceptor {
             validateChecksum(configuration, requiredChecksumValue(metadata), payloadBytes);
         }
         if (shouldDecode(configuration)) {
-            // Refused here as on receive, rather than sending a message this version's receivers refuse.
             requireUtf8(payloadBytes);
         }
     }
@@ -291,7 +282,6 @@ public class SqsCodecInterceptor implements ExecutionInterceptor {
     private Message decodeMessageIfNeeded(Message message) {
         Map<String, MessageAttributeValue> attributes = message.messageAttributes();
         if (!CodecMetadataAttributeHandler.hasCodecAttributes(attributes)) {
-            // allowing messages queued before this codec was added
             return message;
         }
 
@@ -314,13 +304,7 @@ public class SqsCodecInterceptor implements ExecutionInterceptor {
                 .build();
     }
 
-    /**
-     * Refuses a decoded payload that isn't valid UTF-8 rather than letting the {@code String} conversion alter it.
-     *
-     * <p>Decodes into a small reused buffer and discards the characters: decoding the whole payload at once would
-     * allocate a {@code char[]} as long as the payload, while {@code new String(bytes, UTF_8)} afterwards can use
-     * one byte per character for ASCII and Latin-1 text, with OpenJDK's compact strings enabled (the default).
-     */
+    // Decodes into a small reused buffer because decoding at once would allocate a char[] as long as the payload.
     private static void requireUtf8(byte[] payloadBytes) {
         CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
@@ -336,8 +320,7 @@ public class SqsCodecInterceptor implements ExecutionInterceptor {
                     result.throwException();
                 }
             } while (result.isOverflow());
-            // No flush: with endOfInput, a truncated last character is already reported as malformed, and the UTF-8
-            // decoder keeps nothing else to flush; the decoder isn't reused.
+            // No flush: the UTF-8 decoder keeps nothing to flush once it has seen the end of the input.
         } catch (CharacterCodingException e) {
             throw new InvalidPayloadException("Decoded payload is not valid UTF-8", e);
         }
@@ -352,8 +335,6 @@ public class SqsCodecInterceptor implements ExecutionInterceptor {
         Codec codec = new Codec(
                 configuration.compressionAlgorithm(),
                 configuration.encodingAlgorithm());
-        // The raw length (l) is sender-controlled, and 0.5.x writers may omit it, so the configured limit, not l, bounds
-        // the decompression (and zstd's window: 0.5.x's streamed frames can declare the level's window).
         byte[] decoded = codec.decode(messageBodyBytes, maxDecodedPayloadBytes);
         OptionalInt declaredLength = metadata.rawLength();
         if (declaredLength.isPresent() && decoded.length != declaredLength.getAsInt()) {

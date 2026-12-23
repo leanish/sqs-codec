@@ -15,7 +15,6 @@ package io.github.leanish.sqs.codec.algorithms.compression;
  */
 public class DecompressedPayloadTooLargeException extends CompressionException {
 
-    // 0.6.0's computed value, pinned so adding factories doesn't change it.
     private static final long serialVersionUID = 5148972657466750515L;
 
     private DecompressedPayloadTooLargeException(String message) {

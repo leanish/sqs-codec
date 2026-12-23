@@ -14,7 +14,6 @@ val targetJavaVersion = 17
 val defaultTestRuntimeJavaVersion = 25
 
 dependencies {
-    // BOMs
     compileOnly(platform("software.amazon.awssdk:bom:2.60.4"))
     testImplementation(platform("software.amazon.awssdk:bom:2.60.4"))
     testImplementation(platform("org.mockito:mockito-bom:5.25.0"))
@@ -52,7 +51,6 @@ val testRuntimeLauncher = project.extensions.getByType<JavaToolchainService>().l
 }
 
 tasks.withType<Test>().configureEach {
-    // Keep test runtime aligned with the workflow matrix.
     javaLauncher.set(testRuntimeLauncher)
     // Enables native access for zstd-jni on runtimes that restrict it (warnings now, failures in a future JDK).
     jvmArgs("--enable-native-access=ALL-UNNAMED")

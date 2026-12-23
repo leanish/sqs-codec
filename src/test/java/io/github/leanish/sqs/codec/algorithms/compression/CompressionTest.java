@@ -14,6 +14,7 @@ import java.io.ObjectStreamClass;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.List;
 import java.util.stream.Stream;
 import java.util.zip.Deflater;
 import java.util.zip.ZipException;
@@ -28,6 +29,7 @@ import com.github.luben.zstd.Zstd;
 import com.github.luben.zstd.ZstdIOException;
 import com.github.luben.zstd.ZstdOutputStreamNoFinalizer;
 
+import io.github.leanish.sqs.codec.SqsCodecInterceptor;
 import io.github.leanish.sqs.codec.algorithms.CompressionLevel;
 
 class CompressionTest {
@@ -177,8 +179,6 @@ class CompressionTest {
         byte[] compressed = compressor.compress(payload);
 
         assertThat(compressor.decompress(compressed, payload.length)).isEqualTo(payload);
-        // Gzip and zstd find out while producing output, NoOp from the existing array's length, and snappy from the
-        // length it declares, before allocating the decoded output.
         assertThatThrownBy(() -> compressor.decompress(compressed, payload.length - 1))
                 .isInstanceOf(DecompressedPayloadTooLargeException.class)
                 .hasMessageContaining(String.valueOf(payload.length - 1));
@@ -187,14 +187,15 @@ class CompressionTest {
     @ParameterizedTest
     @MethodSource("boundedCompressors")
     @SuppressWarnings("deprecation") // exercises the overload kept for 0.5.x callers
-    void decompress_withoutALimitStopsAt16MiB(Compressor compressor) {
-        byte[] atLimit = compressor.compress(new byte[16 * MIB]);
-        byte[] overLimit = compressor.compress(new byte[16 * MIB + 1]);
+    void decompress_withoutALimitStopsAtTheInterceptorsDefault(Compressor compressor) {
+        int defaultLimit = SqsCodecInterceptor.DEFAULT_MAX_DECODED_PAYLOAD_BYTES;
+        byte[] atLimit = compressor.compress(new byte[defaultLimit]);
+        byte[] overLimit = compressor.compress(new byte[defaultLimit + 1]);
 
-        assertThat(compressor.decompress(atLimit)).hasSize(16 * MIB);
+        assertThat(compressor.decompress(atLimit)).hasSize(defaultLimit);
         assertThatThrownBy(() -> compressor.decompress(overLimit))
                 .isInstanceOf(DecompressedPayloadTooLargeException.class)
-                .hasMessageContaining(String.valueOf(16 * MIB));
+                .hasMessageContaining(String.valueOf(defaultLimit));
     }
 
     @ParameterizedTest
@@ -257,6 +258,30 @@ class CompressionTest {
                 .isInstanceOf(CompressionException.class)
                 .isNotInstanceOf(DecompressedPayloadTooLargeException.class)
                 .hasMessage("Failed to decompress payload with gzip");
+    }
+
+    @Test
+    void decompress_zstdStillVerifiesItsChecksumAtTheExactLimit() throws IOException {
+        // As long as the window a streamed frame declares at the default level, so it isn't decoded in one step.
+        byte[] payload = TestPayloadBytes.mixed(2 * MIB);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZstdOutputStreamNoFinalizer zstd = new ZstdOutputStreamNoFinalizer(bytes)) {
+            zstd.setChecksum(true);
+            zstd.write(payload);
+        }
+        ZstdCompressor compressor = new ZstdCompressor();
+        byte[] valid = bytes.toByteArray();
+        byte[] wrongChecksum = valid.clone();
+        wrongChecksum[wrongChecksum.length - 1] ^= 0x01;
+        // zstd can check a complete checksum while returning the last bytes; a cut one is only noticed by reading on.
+        byte[] cutChecksum = Arrays.copyOf(valid, valid.length - 1);
+
+        assertThat(compressor.decompress(valid, payload.length)).isEqualTo(payload);
+        assertThat(List.of(wrongChecksum, cutChecksum)).allSatisfy(corrupted ->
+                assertThatThrownBy(() -> compressor.decompress(corrupted, payload.length))
+                        .isInstanceOf(CompressionException.class)
+                        .isNotInstanceOf(DecompressedPayloadTooLargeException.class)
+                        .hasMessage("Failed to decompress payload with zstd"));
     }
 
     @Test
@@ -331,7 +356,7 @@ class CompressionTest {
     }
 
     @Test
-    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD) // fails, rather than hangs, if the growth loop never ends
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void decompress_zstdOneStepGrowsPastItsFirstBuffer() throws IOException {
         // Over the one-step decoder's first 1 MiB buffer, so it has to grow (and decode again) to fit.
         byte[] payload = TestPayloadBytes.mixed(3 * MIB);
@@ -341,7 +366,7 @@ class CompressionTest {
     }
 
     @Test
-    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD) // fails, rather than hangs, if the growth loop never ends
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void decompress_zstdOneStepRefusesOutputThatOutgrowsTheLimitAfterGrowing() throws IOException {
         // 5 MiB doesn't fit the first 1 MiB buffer, nor the 4 MiB limit it then grows to.
         byte[] streamed = streamedZstd(TestPayloadBytes.mixed(5 * MIB), Zstd.maxCompressionLevel());
@@ -364,8 +389,6 @@ class CompressionTest {
     void oneStepBuffer_growsFourfoldUpToAnAllocatableCeiling() {
         int ceiling = ZstdCompressor.oneStepCeiling(Integer.MAX_VALUE);
 
-        // A conservative ceiling chosen for HotSpot, whose smallest maximum byte[] length is 2^31 - 32 (with 256-byte
-        // object alignment); it doesn't promise that a JVM can allocate that much.
         assertThat(ceiling).isEqualTo(Integer.MAX_VALUE - 64);
         assertThat(ZstdCompressor.oneStepCeiling(16 * MIB)).isEqualTo(16 * MIB);
         assertThat(ZstdCompressor.nextCapacity(MIB, 16 * MIB)).isEqualTo(4 * MIB);
@@ -387,7 +410,7 @@ class CompressionTest {
     }
 
     @Test
-    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD) // fails, rather than hangs, if the growth loop never ends
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void decompress_zstdOneStepStopsABombAtTheLimit() throws IOException {
         byte[] bomb = streamedZstd(new byte[64 * MIB], Zstd.maxCompressionLevel());
 

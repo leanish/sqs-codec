@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Changed
+- Messages can now carry up to 100 message attributes, up from 10, matching
+  [the limit SQS raised in December 2026](https://aws.amazon.com/about-aws/whats-new/2026/12/amazon-sqs-100-message-attributes/).
+  The total includes `x-codec-meta`, so a message that carries it has room for 99 others.
+
 ## 0.6.2 - 2026-12-22
 
 ### Security

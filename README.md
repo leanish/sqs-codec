@@ -179,7 +179,7 @@ with its metadata unchanged):
 - `c!=none,h!=none`: `v;c;e;h;s;l`
 
 SQS attribute limit:
-- SQS supports at most 10 message attributes per message.
+- SQS supports at most 100 message attributes per message, including `x-codec-meta` when present.
 - `sqs-codec` adds at most one attribute (`x-codec-meta`) and skips it for no-op messages (`c=none,e=none,h=none`).
 - The interceptor fails fast on send when the final attribute count would exceed the SQS limit.
 

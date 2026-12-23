@@ -634,45 +634,106 @@ class SqsCodecInterceptorTest {
     }
 
     @Test
-    void modifyRequest_attributeLimitNotExceededAtTenTotal() {
+    void modifyRequest_attributeLimitNotExceededAtOneHundredTotal() {
         SendMessageRequest request = SendMessageRequest.builder()
                 .messageBody(PAYLOAD)
-                .messageAttributes(customAttributes(9))
+                .messageAttributes(customAttributes(99))
                 .build();
 
         SdkRequest modified = SqsCodecInterceptor.defaultInterceptor()
                 .modifyRequest(new ModifyRequestContext(request), new ExecutionAttributes());
 
-        assertThat(modified).isInstanceOf(SendMessageRequest.class);
+        assertThat(((SendMessageRequest) modified).messageAttributes())
+                .hasSize(100)
+                .containsKey(CodecAttributes.META);
     }
 
     @Test
     void modifyRequest_attributeLimitExceeded() {
         SendMessageRequest request = SendMessageRequest.builder()
                 .messageBody(PAYLOAD)
-                .messageAttributes(customAttributes(10))
+                .messageAttributes(customAttributes(100))
                 .build();
 
         assertThatThrownBy(() -> SqsCodecInterceptor.defaultInterceptor()
                 .modifyRequest(new ModifyRequestContext(request), new ExecutionAttributes()))
                 .isInstanceOf(CodecException.class)
-                .hasMessageContaining("SQS supports at most 10 message attributes")
-                .hasMessageContaining("request has 11")
+                .hasMessageContaining("SQS supports at most 100 message attributes")
+                .hasMessageContaining("request has 101")
                 .hasMessageContaining("reduce custom attributes");
+    }
+
+    @Test
+    void modifyRequest_withoutMetadata_attributeLimitNotExceededAtOneHundredCustom() {
+        SendMessageRequest request = SendMessageRequest.builder()
+                .messageBody(PAYLOAD)
+                .messageAttributes(customAttributes(100))
+                .build();
+
+        SdkRequest modified = SqsCodecInterceptor.defaultInterceptor()
+                .withChecksumAlgorithm(ChecksumAlgorithm.NONE)
+                .modifyRequest(new ModifyRequestContext(request), new ExecutionAttributes());
+
+        assertThat(((SendMessageRequest) modified).messageAttributes())
+                .isEqualTo(request.messageAttributes());
+    }
+
+    @Test
+    void modifyRequest_withoutMetadata_attributeLimitExceeded() {
+        SendMessageRequest request = SendMessageRequest.builder()
+                .messageBody(PAYLOAD)
+                .messageAttributes(customAttributes(101))
+                .build();
+
+        assertThatThrownBy(() -> SqsCodecInterceptor.defaultInterceptor()
+                .withChecksumAlgorithm(ChecksumAlgorithm.NONE)
+                .modifyRequest(new ModifyRequestContext(request), new ExecutionAttributes()))
+                .isInstanceOf(CodecException.class)
+                .hasMessageContaining("SQS supports at most 100 message attributes")
+                .hasMessageContaining("request has 101");
+    }
+
+    @Test
+    void modifyRequest_batch_attributeLimitAppliesToEachEntry() {
+        SendMessageBatchRequest request = SendMessageBatchRequest.builder()
+                .entries(batchEntryWithCustomAttributes("first", 99), batchEntryWithCustomAttributes("second", 99))
+                .build();
+
+        SdkRequest modified = SqsCodecInterceptor.defaultInterceptor()
+                .modifyRequest(new ModifyRequestContext(request), new ExecutionAttributes());
+
+        assertThat(((SendMessageBatchRequest) modified).entries())
+                .hasSize(2)
+                .allSatisfy(entry -> assertThat(entry.messageAttributes())
+                        .hasSize(100)
+                        .containsKey(CodecAttributes.META));
+    }
+
+    @Test
+    void modifyRequest_batch_attributeLimitExceededByOneEntry() {
+        SendMessageBatchRequest request = SendMessageBatchRequest.builder()
+                .entries(batchEntryWithCustomAttributes("first", 99), batchEntryWithCustomAttributes("second", 100))
+                .build();
+
+        assertThatThrownBy(() -> SqsCodecInterceptor.defaultInterceptor()
+                .modifyRequest(new ModifyRequestContext(request), new ExecutionAttributes()))
+                .isInstanceOf(CodecException.class)
+                .hasMessageContaining("SQS supports at most 100 message attributes")
+                .hasMessageContaining("request has 101");
     }
 
     @Test
     void modifyRequest_alreadyPresentAttributes_attributeLimitExceeded() {
         SendMessageRequest request = SendMessageRequest.builder()
                 .messageBody(PAYLOAD)
-                .messageAttributes(preEncodedAttributesWithCustomAttributes(10))
+                .messageAttributes(preEncodedAttributesWithCustomAttributes(100))
                 .build();
 
         assertThatThrownBy(() -> SqsCodecInterceptor.defaultInterceptor()
                 .modifyRequest(new ModifyRequestContext(request), new ExecutionAttributes()))
                 .isInstanceOf(CodecException.class)
-                .hasMessageContaining("SQS supports at most 10 message attributes")
-                .hasMessageContaining("request has 11");
+                .hasMessageContaining("SQS supports at most 100 message attributes")
+                .hasMessageContaining("request has 101");
     }
 
     @Test
@@ -681,15 +742,15 @@ class SqsCodecInterceptorTest {
                 .entries(SendMessageBatchRequestEntry.builder()
                         .id("pre-encoded")
                         .messageBody(PAYLOAD)
-                        .messageAttributes(preEncodedAttributesWithCustomAttributes(10))
+                        .messageAttributes(preEncodedAttributesWithCustomAttributes(100))
                         .build())
                 .build();
 
         assertThatThrownBy(() -> SqsCodecInterceptor.defaultInterceptor()
                 .modifyRequest(new ModifyRequestContext(request), new ExecutionAttributes()))
                 .isInstanceOf(CodecException.class)
-                .hasMessageContaining("SQS supports at most 10 message attributes")
-                .hasMessageContaining("request has 11");
+                .hasMessageContaining("SQS supports at most 100 message attributes")
+                .hasMessageContaining("request has 101");
     }
 
     @Test
@@ -2108,6 +2169,14 @@ class SqsCodecInterceptorTest {
                 CompressionAlgorithm.NONE,
                 ChecksumAlgorithm.MD5));
         return attributes;
+    }
+
+    private static SendMessageBatchRequestEntry batchEntryWithCustomAttributes(String id, int customAttributeCount) {
+        return SendMessageBatchRequestEntry.builder()
+                .id(id)
+                .messageBody(PAYLOAD)
+                .messageAttributes(customAttributes(customAttributeCount))
+                .build();
     }
 
     private static Map<String, MessageAttributeValue> customAttributes(int count) {

@@ -3,6 +3,24 @@
 Limitations and evidence gaps that remained when each release shipped, with their impact. Planned fixes are noted where
 agreed.
 
+## 0.6.2
+
+Reviewed: the full change from `v0.6.1` to `v0.6.2-rc.1`. `docs/validation.md` lists the reviews and real runs. 0.6.2 is
+rc.1 with only release metadata changed. No Java source changed since 0.6.1, but zstd-jni did; the older entries weren't
+re-checked one by one against 0.6.2.
+
+- **`supply-chain` fails on `main`,** as it has since 2026-12-04, for advisories that only a package's own repository
+  publishes. The 24 were already listed in #224 to #229 before the upgrade:
+  - 23 are for Netty 4.1.138, which the AWS SDK brings to the tests' runtime classpath (#225 to #229). The published POM
+    and Gradle module don't include it.
+  - One is for zstd-jni 1.6.0-2
+    ([GHSA-gr85-4c6v-vhc8](https://github.com/luben/zstd-jni/security/advisories/GHSA-gr85-4c6v-vhc8)), which it lists
+    both as affected and as the fix. The published jar has the synchronization it asks for, and this library uses no
+    dictionaries and shares no context between threads.
+- **The fix for CVE-2026-124851 wasn't reproduced:** it rests on the zstd version, 1.6.0, that the published jar bundles.
+- **The tests' 0.5.x zstd frames are written by the current zstd-jni,** with 0.5.x's settings, not by 0.5.x itself. It was
+  already so in 0.6.1.
+
 ## 0.6.1
 
 Reviewed: the full change from `v0.6.0` to `v0.6.1-rc.2`, through two candidates. `docs/validation.md` lists the

@@ -6,13 +6,64 @@ from real runs, including the checks after publishing. Known limitations are in 
 Reviewers, by role:
 - **Haiku:** Claude Haiku sub-agents, read-only, each checking one area: claims, a checklist, or gaps.
 - **Sol:** Codex reviews. Sol A reviews correctness, Sol B scope, and Sol C claims and docs, each in its own thread.
-- **Astra:** a Codex model that challenged the earlier reviews on 0.6.0's rc.5 and rc.6.
+- **Astra:** a Codex model that challenged the earlier reviews on 0.6.0's rc.5 and rc.6, and on 0.6.2's rc.1.
 
 Claude Opus implemented the changes and settled the findings with the reviewers. It sent the Haiku findings it
 dismissed to Sol to confirm.
 
 The usage table covers the logged Haiku, Sol and Astra reviews. Codex input is mostly cached thread context, so its
 uncached share is given too. No prices are applied.
+
+## 0.6.2 - 2026-12-22
+
+One candidate, `v0.6.2-rc.1` at `f0282f8`, compared with the deployed `v0.6.1`; the release is `v0.6.2` at `5300867`. No
+Java source changed: the release upgrades zstd-jni to 1.6.0-2 for
+[CVE-2026-124851](https://www.cve.org/CVERecord?id=CVE-2026-124851), and build and test tools (#230 and #232). The
+release PR (#233) changed only the version and the CHANGELOG heading.
+
+### What each reviewer added
+
+- **Haiku** (claims, checklist, gaps): no blocker. It found that the CHANGELOG left out the Mockito upgrade, which was
+  added after the release. Its other findings were rebutted with evidence, already documented, or left as limits of the
+  evidence.
+- **Sol**, unprimed: no blocker. It found that the messages saved by the two versions are identical byte for byte,
+  decoded 38 of the 40 on its own (all but the two snappy ones), and corrected how the PIT result was reported: 300
+  mutations killed and 3 timed out, not 303 killed.
+- **Astra**, last review: no blocker. It decoded all 40, with their checksums and declared lengths, and counted how many
+  were really compressed. It also checked the zstd version in the native libraries of all 18 platforms, in both jars.
+
+### Rough cost per model
+
+| Reviewer | Calls | Input tokens | Of which uncached | Output tokens |
+| --- | --- | --- | --- | --- |
+| Sol | 1 review | 3.71M | 0.15M | 19K |
+| Astra | 1 review | 1.72M | 0.17M | 6K |
+
+The three Haiku reviews used 110K tokens, input and output together.
+
+### Real runs
+
+- **rc.1**
+  - `./gradlew clean build pitest publishToMavenLocal` on JDK 25 passed: 427 tests, none skipped, including the 8
+    LocalStack integration tests. PIT detected 303 of 306 mutations, counting timeouts.
+  - `test` with the JDK 17 and JDK 21 properties: 427 tests each, none skipped or failed.
+  - A consumer called the interceptor directly with 40 synthetic messages: 10 configurations by 4 payloads. The
+    published 0.6.1 read the candidate's 40 and the candidate read 0.6.1's 40, all equal to the originals. 21 of them
+    used zstd, 3 gzip and 2 snappy; the other 14 were sent uncompressed, some by configuration and some because the
+    compressed and encoded body wasn't smaller.
+  - The same consumer's over-limit send and receive, and a receive with a damaged body, were refused with the expected
+    exceptions.
+  - On `main`, Build, CodeQL and the dependency graph passed. PIT passed on its second attempt; the first got an HTTP
+    429 from Maven Central. `supply-chain` failed: see `docs/coverage-gaps.md`.
+- **The release itself:**
+  - #233's `clean check` passed locally with the same 427 tests, and all its CI checks passed.
+  - On the merge commit, Build, PIT, CodeQL and the dependency graph passed; `supply-chain` failed with the same 24
+    advisories.
+  - The publish from `v0.6.2` (Actions run 50999504705) passed its JDK 25 build and its JDK 17 and 21 tests, then staged
+    and uploaded the publication.
+  - The consumer resolved 0.6.2 from GitHub Packages, with zstd-jni 1.6.0-2. The 40 messages it wrote are identical to
+    the candidate's, 0.6.1 read them, and 0.6.2 read 0.6.1's on JDK 17. The three refusals behaved as on rc.1.
+- **Not exercised:** live AWS, FIFO delivery, the candidate with an older AWS SDK, and a frame that triggers the CVE.
 
 ## 0.6.1 - 2026-11-22
 

@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "io.github.leanish"
-version = "0.6.2-SNAPSHOT"
+version = "0.6.3-SNAPSHOT"
 description = "AWS SQS payload interceptor for automatic compression and encoding."
 
 // Mockito loads as a JVM agent instead of attaching itself at runtime, which JDK 21+ warns about and sandboxes forbid.
@@ -63,6 +63,13 @@ tasks.withType<Test>().configureEach {
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-javaagent:${agent.singleFile.absolutePath}") })
 }
 
+tasks.test {
+    // DocumentedVersionTest compares the version in the docs with the changelog.
+    inputs.files("CHANGELOG.md", "README.md", "docs/reference.md")
+        .withPropertyName("documentedVersion")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 tasks.jacocoTestCoverageVerification {
     violationRules {
         rules.forEach { rule ->
@@ -87,8 +94,18 @@ tasks.named<JavaExec>("pitest") {
     javaLauncher.set(testRuntimeLauncher)
 }
 
-// The publishing workflow's prepare job stages the publications here; its publish job uploads exactly these files.
 publishing {
+    publications.named<MavenPublication>("mavenJava") {
+        pom {
+            licenses {
+                license {
+                    name = "The MIT License"
+                    url = "https://opensource.org/licenses/MIT"
+                }
+            }
+        }
+    }
+    // The publishing workflow's prepare job stages the publications here; its publish job uploads exactly these files.
     repositories {
         maven {
             name = "Staging"

@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Changed
+- Messages can now carry up to 100 message attributes, up from 10, matching
+  [the limit SQS raised in December 2026](https://aws.amazon.com/about-aws/whats-new/2026/12/amazon-sqs-100-message-attributes/).
+  The total includes `x-codec-meta`, so a message that carries it has room for 99 others.
+
+## 0.6.2 - 2026-12-22
+
 ### Security
 - Upgraded `com.github.luben:zstd-jni` from `1.5.7-28` to `1.6.0-2`:
   - it bundles zstd `1.6.0`, which fixes [CVE-2026-124851](https://www.cve.org/CVERecord?id=CVE-2026-124851): in zstd
@@ -17,7 +24,8 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 - Upgraded the Gradle wrapper from `9.9.1` to `9.9.4`, `software.amazon.awssdk:bom` (compile-only and tests) from
-  `2.57.13` to `2.60.4`, and `gradle/actions` from `v6.4.1` to `v6.5.0`.
+  `2.57.13` to `2.60.4`, `org.mockito:mockito-bom` (tests) from `5.24.0` to `5.25.0`, `gradle/actions` from `v6.4.1` to
+  `v6.5.0`, and java-conventions (build checks and publishing workflow) from `0.7.0` to `0.7.1`.
 
 ## 0.6.1 - 2026-11-22
 

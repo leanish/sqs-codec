@@ -56,7 +56,7 @@ import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
 @With
 public class SqsCodecInterceptor implements ExecutionInterceptor {
 
-    private static final int MAX_SQS_MESSAGE_ATTRIBUTES = 10;
+    private static final int MAX_SQS_MESSAGE_ATTRIBUTES = 100;
     private static final int UTF8_CHECK_BUFFER_CHARS = 4096;
     /** The default limit on a decoded payload: 16 MiB. */
     public static final int DEFAULT_MAX_DECODED_PAYLOAD_BYTES = 16 * 1024 * 1024;

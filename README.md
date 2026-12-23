@@ -46,8 +46,8 @@ so add that repository to your build. [Changelog](CHANGELOG.md).
 - **One bad message fails the whole receive**, up to ten messages. sqs-codec deletes nothing, so it can come
   back: [configure a dead-letter queue](docs/reference.md#error-handling).
 - **A checksum isn't a signature.** It detects accidents, not attackers. Control who can send with the queue's policy.
-- **It uses one message attribute**, and refuses to send a message with more than 10 in total. SQS itself now
-  [allows 100](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html).
+- **It uses one of the 100 message attributes** that SQS allows. Version 0.6.2 still applies SQS's
+  [earlier, lower limit](docs/reference.md#attributes).
 
 ## Upgrading from 0.5.x
 

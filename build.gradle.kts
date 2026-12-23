@@ -63,6 +63,13 @@ tasks.withType<Test>().configureEach {
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-javaagent:${agent.singleFile.absolutePath}") })
 }
 
+tasks.test {
+    // DocumentedVersionTest compares the version in the docs with the changelog.
+    inputs.files("CHANGELOG.md", "README.md", "docs/reference.md")
+        .withPropertyName("documentedVersion")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 tasks.jacocoTestCoverageVerification {
     violationRules {
         rules.forEach { rule ->

@@ -9,6 +9,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
+/**
+ * Reads a decompressing stream to its end, refusing to produce more than a limit.
+ */
 final class BoundedReads {
 
     private static final int BUFFER_SIZE = 8192;
@@ -16,6 +19,12 @@ final class BoundedReads {
     private BoundedReads() {
     }
 
+    /**
+     * Reads {@code input} to the decoder's end, so it can verify the trailers and checksums of what it recognizes, and
+     * fails as soon as it yields more than {@code maxLength} bytes: the accumulator stores at most {@code maxLength}
+     * bytes. Its backing capacity (which may grow past that count), the read buffer, the returned copy and the
+     * decoder's own buffers are separate allocations.
+     */
     static byte[] readAtMost(InputStream input, int maxLength, String algorithm) throws IOException {
         requireNonNegative(maxLength);
         ByteArrayOutputStream output = new ByteArrayOutputStream(Math.min(maxLength, BUFFER_SIZE));

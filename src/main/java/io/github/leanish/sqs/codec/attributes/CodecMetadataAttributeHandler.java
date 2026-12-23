@@ -198,6 +198,7 @@ public class CodecMetadataAttributeHandler {
         throw UnsupportedCodecMetadataException.unsupportedVersion(versionValue);
     }
 
+    /** The raw length, as 0.5.x read it: missing, blank, negative or unparseable is absent. */
     private static int parseRawLength(Map<String, String> values) {
         String rawLengthValue = values.get(CodecAttributes.META_RAW_LENGTH_KEY);
         if (rawLengthValue == null || rawLengthValue.isBlank()) {

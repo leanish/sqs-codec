@@ -74,6 +74,9 @@ public class GzipCompressor implements Compressor {
         return Compressor.super.decompress(payload);
     }
 
+    /**
+     * Maps relative levels onto gzip's deflater scale: 1, 3, default(6), 8, 9.
+     */
     static int deflaterLevel(CompressionLevel compressionLevel) {
         return switch (compressionLevel) {
             case MINIMUM -> Deflater.BEST_SPEED;

@@ -304,7 +304,13 @@ public class SqsCodecInterceptor implements ExecutionInterceptor {
                 .build();
     }
 
-    // Decodes into a small reused buffer because decoding at once would allocate a char[] as long as the payload.
+    /**
+     * Refuses a decoded payload that isn't valid UTF-8 rather than letting the {@code String} conversion alter it.
+     *
+     * <p>Decodes into a small reused buffer and discards the characters: decoding the whole payload at once would
+     * allocate a {@code char[]} as long as the payload, while {@code new String(bytes, UTF_8)} afterwards can use
+     * one byte per character for ASCII and Latin-1 text, with OpenJDK's compact strings enabled (the default).
+     */
     private static void requireUtf8(byte[] payloadBytes) {
         CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)

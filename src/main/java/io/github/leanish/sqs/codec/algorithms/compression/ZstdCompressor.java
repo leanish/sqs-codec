@@ -94,8 +94,16 @@ public class ZstdCompressor implements Compressor {
         return Compressor.super.decompress(payload);
     }
 
-    // In one step, zstd uses the output as its history instead of allocating the window the frame declares, so the limit
-    // on the window isn't needed. The output starts small and grows because the frame needn't declare its content size.
+    /**
+     * Decodes the whole payload in one step into an output array of at most {@code maxLength} bytes (or the ceiling of
+     * {@link #oneStepCeiling}, if lower), after streaming refused a frame's window. zstd then uses the output as its
+     * history instead of a separate window buffer, so streaming's window limit doesn't apply here, though native zstd
+     * still validates each frame's parameters (and it still allocates its context). An output shorter than the array is
+     * copied into a trimmed one. The array starts at the smaller of 1 MiB and the ceiling, and grows fourfold, decoding
+     * the payload again, only while zstd reports it too small; it may reach the ceiling, for valid input as for
+     * malformed input. If zstd still reports it too small at the ceiling, the payload is refused without establishing
+     * its decoded size.
+     */
     private static byte[] decompressInOneStep(byte[] payload, int maxLength) {
         try (ZstdDecompressCtx context = new ZstdDecompressCtx()) {
             return decompressInOneStep(context, payload, maxLength);
@@ -126,18 +134,31 @@ public class ZstdCompressor implements Compressor {
         }
     }
 
+    /**
+     * The largest buffer the one-step decoder may use: the limit, or a ceiling just under the array lengths HotSpot
+     * refuses, if smaller.
+     */
     static int oneStepCeiling(int maxLength) {
         return Math.min(maxLength, MAX_ARRAY_LENGTH);
     }
 
+    /**
+     * The next buffer size after {@code capacity} didn't fit: four times larger, at most {@code ceiling}.
+     */
     static int nextCapacity(int capacity, int ceiling) {
         return (int) Math.min(ceiling, (long) capacity * ONE_STEP_GROWTH);
     }
 
+    /**
+     * The smallest window log (at least zstd's minimum, 10) whose window holds {@code maxLength} bytes.
+     */
     static int windowLogFor(int maxLength) {
         return Math.max(MIN_WINDOW_LOG, Integer.SIZE - Integer.numberOfLeadingZeros(Math.max(maxLength, 1) - 1));
     }
 
+    /**
+     * Maps relative levels onto zstd's scale: 1, 2, default, 16, max.
+     */
     static int zstdLevel(CompressionLevel compressionLevel) {
         return switch (compressionLevel) {
             case MINIMUM -> 1;

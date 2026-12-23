@@ -87,8 +87,18 @@ tasks.named<JavaExec>("pitest") {
     javaLauncher.set(testRuntimeLauncher)
 }
 
-// The publishing workflow's prepare job stages the publications here; its publish job uploads exactly these files.
 publishing {
+    publications.named<MavenPublication>("mavenJava") {
+        pom {
+            licenses {
+                license {
+                    name = "The MIT License"
+                    url = "https://opensource.org/licenses/MIT"
+                }
+            }
+        }
+    }
+    // The publishing workflow's prepare job stages the publications here; its publish job uploads exactly these files.
     repositories {
         maven {
             name = "Staging"

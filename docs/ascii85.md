@@ -2,7 +2,7 @@
 
 ASCII85 is an experimental way to carry bytes as text. It writes four bytes as five characters, where Base64 writes three as four, so it's somewhat smaller for full groups; some short bodies tie with unpadded Base64.
 
-**It's meant for sqs-codec on both ends, not for other ASCII85 tools.** ASCII85 has several dialects, so this one is small and strict, and the format stays stable between producers and consumers:
+**It's meant for sqs-codec on both ends, not for other ASCII85 tools.** ASCII85 has several dialects, so this one is small and strict. While it's experimental, the format may still change:
 
 | | What sqs-codec does |
 | --- | --- |

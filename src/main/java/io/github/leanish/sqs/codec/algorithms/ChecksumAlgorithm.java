@@ -23,7 +23,7 @@ public enum ChecksumAlgorithm {
     MD5("md5", new Md5Digestor()),
     /** SHA-256 checksum for stronger integrity guarantees. */
     SHA256("sha256", new Sha256Digestor()),
-    /** No checksum; integrity attributes are omitted. */
+    /** No checksum: metadata, when there is any, says {@code h=none} and carries no checksum value. */
     NONE("none", new UndigestedDigestor());
 
     private static final Map<String, ChecksumAlgorithm> BY_ID = Arrays.stream(values())

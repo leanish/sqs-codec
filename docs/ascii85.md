@@ -9,9 +9,9 @@ ASCII85 is an experimental way to carry bytes as text. It writes four bytes as f
 | Adobe's markers, `<~` and `~>` | Never writes them, refuses them |
 | Whitespace | Never writes it, refuses it |
 | The shorthands `z` and `y` | Never writes them, refuses them |
-| A malformed or overflowing group of five characters | Refuses it |
+| A character outside `!` to `u`, a lone last character, or a group that decodes to more than 32 bits, a partial one included | Refuses it |
 | A final partial group | Writes the standard form. On decoding, it pads the group with `u`, so it also accepts other spellings of the same bytes: `!"` for the byte `00`, whose standard form is `!!` |
 
-**Why its own code and not a library:** the dialect is small, libraries differ in what they accept, and with the code here the tests show exactly what is accepted.
+**Why its own code and not a library:** the dialect is small, libraries differ in what they accept, and with the code here the tests fix what this one accepts and refuses.
 
 Reading other dialects would change the wire format, so it needs a deliberate compatibility decision, not a more tolerant parser.

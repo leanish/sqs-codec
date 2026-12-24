@@ -22,7 +22,8 @@ public enum EncodingAlgorithm {
     /** URL-safe unpadded Base64 for binary payload transport. */
     BASE64("base64", Base64PayloadCodec.instance()),
     /**
-     * Strict canonical ASCII85 without framing or shorthand forms.
+     * Strict ASCII85 without framing or shorthand forms: it writes one canonical spelling, and also reads the other
+     * spellings of a final partial group that decode to the same bytes.
      *
      * <p><b>Experimental:</b> This encoding is still experimental and may change before a stable
      * release.

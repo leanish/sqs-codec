@@ -97,8 +97,8 @@ Entries marked "Fixed in 0.6.1" or "Partly fixed in 0.6.1" changed in that relea
 - **A decoded SDK message keeps its wire metadata.** Only `Message.body()` is replaced, as in 0.5.x, so `md5OfBody` and
   `x-codec-meta` still describe the encoded body. Resending the decoded body with the old codec attributes can fail
   validation, or trigger another decode that changes the delivered body. A relay has two safe options. It can forward
-  the original encoded body and attributes together, as the README says. Or it can send the decoded body as a fresh
-  message without the old codec metadata.
+  the original encoded body and attributes together, as [the reference](reference.md#forwarding-a-message) says. Or it
+  can send the decoded body as a fresh message without the old codec metadata.
 - **ASCII85 output size:** encoding a very large input directly can overflow the encoder's output-size arithmetic.
 
 ### Build and release

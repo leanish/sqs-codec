@@ -8,7 +8,7 @@ package io.github.leanish.sqs.codec.algorithms;
 import io.github.leanish.sqs.codec.CodecException;
 
 /**
- * Thrown when an unsupported algorithm id is encountered.
+ * Thrown for an unsupported algorithm id, or for a compression level the algorithm doesn't take.
  */
 public class UnsupportedAlgorithmException extends CodecException {
 

@@ -70,7 +70,6 @@ public class GzipCompressor implements Compressor {
      */
     @Deprecated(since = "0.6.0")
     @Override
-    // Declared again so code that looks the 0.5.x method up on this class (getDeclaredMethod) still finds it.
     public byte[] decompress(byte[] payload) {
         return Compressor.super.decompress(payload);
     }

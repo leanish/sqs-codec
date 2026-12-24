@@ -7,6 +7,7 @@ package io.github.leanish.sqs.codec.algorithms.compression;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -61,13 +62,15 @@ class GzipMembersTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("refusedPayloads")
-    void decompress_refusesWhatGzipInputStreamRefuses(String description, byte[] payload) {
-        assertThatThrownBy(() -> gzipInputStream(payload)).isInstanceOf(IOException.class);
+    void decompress_refusesWithTheSameExceptionTypeAsGzipInputStream(String description, byte[] payload) {
+        Throwable reason = catchThrowable(() -> gzipInputStream(payload));
+
+        assertThat(reason).isInstanceOf(IOException.class);
         assertThatThrownBy(() -> compressor.decompress(payload, LIMIT))
                 .isInstanceOf(CompressionException.class)
                 .isNotInstanceOf(DecompressedPayloadTooLargeException.class)
                 .hasMessage("Failed to decompress payload with gzip")
-                .hasCauseInstanceOf(IOException.class);
+                .hasCauseExactlyInstanceOf(reason.getClass());
     }
 
     @Test
@@ -118,6 +121,8 @@ class GzipMembersTest {
                 Arguments.of("a wrong CRC", withByte(text, text.length - 8, text[text.length - 8] ^ 1)),
                 Arguments.of("a wrong size", withByte(text, text.length - 1, text[text.length - 1] ^ 1)),
                 Arguments.of("a truncated trailer", Arrays.copyOf(text, text.length - 2)),
+                Arguments.of("a wrong CRC before a truncated size",
+                        Arrays.copyOf(withByte(text, text.length - 8, text[text.length - 8] ^ 1), text.length - 2)),
                 Arguments.of("a valid next header with truncated data",
                         concat(text, Arrays.copyOf(mixed, mixed.length / 2))),
                 Arguments.of("a wrong CRC in a later member",

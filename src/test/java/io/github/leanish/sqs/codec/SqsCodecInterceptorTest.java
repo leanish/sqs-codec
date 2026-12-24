@@ -288,7 +288,7 @@ class SqsCodecInterceptorTest {
     }
 
     @Test
-    void modifyRequest_alreadyPresentAttributes() {
+    void modifyRequest_sendsAnAlreadyEncodedMessageUnchanged() {
         byte[] payloadBytes = PAYLOAD.getBytes(StandardCharsets.UTF_8);
         SendMessageRequest request = SendMessageRequest.builder()
                 .messageBody(PAYLOAD)
@@ -985,7 +985,7 @@ class SqsCodecInterceptorTest {
     }
 
     @Test
-    void modifyResponse_noCodecAttributes() {
+    void modifyResponse_leavesMessagesQueuedBeforeTheCodecUnchanged() {
         Message message = Message.builder()
                 .body(PAYLOAD)
                 .build();
@@ -1393,7 +1393,6 @@ class SqsCodecInterceptorTest {
 
         assertThat(gzip.withMaxDecodedPayloadBytes(SqsCodecInterceptor.DEFAULT_MAX_DECODED_PAYLOAD_BYTES)).isSameAs(gzip);
         assertThat(limited).isNotSameAs(gzip);
-        // The derived interceptor applies the new limit to a fresh payload it's configured to compress.
         assertThatThrownBy(() -> limited.modifyRequest(new ModifyRequestContext(request), new ExecutionAttributes()))
                 .isInstanceOf(DecompressedPayloadTooLargeException.class);
     }
@@ -1565,6 +1564,21 @@ class SqsCodecInterceptorTest {
                 .modifyResponse(new ModifyResponseContext(response), new ExecutionAttributes()))
                 .isInstanceOf(DecompressedPayloadTooLargeException.class)
                 .hasMessage(expectedMessage);
+    }
+
+    @Test
+    void modifyResponse_oneMessageOverTheLimitFailsTheWholeReceive() {
+        ReceiveMessageResponse overTheLimit = receivedWith(
+                Base64PayloadCodec.instance().encodeToString("hello".getBytes(StandardCharsets.UTF_8)),
+                "v=1;c=none;e=base64;h=none");
+        ReceiveMessageResponse response = ReceiveMessageResponse.builder()
+                .messages(Message.builder().body("plain").build(), overTheLimit.messages().get(0))
+                .build();
+
+        assertThatThrownBy(() -> SqsCodecInterceptor.defaultInterceptor()
+                .withMaxDecodedPayloadBytes(4)
+                .modifyResponse(new ModifyResponseContext(response), new ExecutionAttributes()))
+                .isInstanceOf(DecompressedPayloadTooLargeException.class);
     }
 
     @Test
@@ -1760,15 +1774,15 @@ class SqsCodecInterceptorTest {
         Map<String, MessageAttributeValue> attributes = Map.of(
                 CodecAttributes.META, MessageAttributeUtils.stringAttribute(
                         "v=1.3;c=zstd;e=base64;h=none;l=" + PAYLOAD.getBytes(StandardCharsets.UTF_8).length));
-        SendMessageRequest request = SendMessageRequest.builder()
-                .messageBody(compressedBody(CompressionAlgorithm.ZSTD, PAYLOAD))
-                .messageAttributes(attributes)
+        String body = compressedBody(CompressionAlgorithm.ZSTD, PAYLOAD);
+        SendMessageRequest single = SendMessageRequest.builder().messageBody(body).messageAttributes(attributes).build();
+        SendMessageBatchRequest batch = SendMessageBatchRequest.builder()
+                .entries(SendMessageBatchRequestEntry.builder().id("1").messageBody(body).messageAttributes(attributes).build())
                 .build();
+        SqsCodecInterceptor interceptor = SqsCodecInterceptor.defaultInterceptor();
 
-        SendMessageRequest sent = (SendMessageRequest) SqsCodecInterceptor.defaultInterceptor()
-                .modifyRequest(new ModifyRequestContext(request), new ExecutionAttributes());
-
-        assertThat(sent).isSameAs(request);
+        assertThat(interceptor.modifyRequest(new ModifyRequestContext(single), new ExecutionAttributes())).isSameAs(single);
+        assertThat(interceptor.modifyRequest(new ModifyRequestContext(batch), new ExecutionAttributes())).isEqualTo(batch);
     }
 
     @Test
@@ -1785,7 +1799,7 @@ class SqsCodecInterceptorTest {
 
     @ParameterizedTest
     @MethodSource("nonUtf8PayloadCases")
-    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD) // fails, rather than hangs, if the UTF-8 check loops
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void modifyResponse_refusesADecodedPayloadThatIsNotUtf8(String body, String metadata) {
         ReceiveMessageResponse response = receivedWith(body, metadata);
 
@@ -1797,7 +1811,7 @@ class SqsCodecInterceptorTest {
 
     @ParameterizedTest
     @MethodSource("nonUtf8PayloadCases")
-    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD) // fails, rather than hangs, if the UTF-8 check loops
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void modifyRequest_refusesAPreEncodedPayloadThatIsNotUtf8(String body, String metadata) {
         Map<String, MessageAttributeValue> attributes = Map.of(CodecAttributes.META, MessageAttributeUtils.stringAttribute(metadata));
         SendMessageRequest single = SendMessageRequest.builder().messageBody(body).messageAttributes(attributes).build();
@@ -1927,7 +1941,7 @@ class SqsCodecInterceptorTest {
     }
 
     @Test
-    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD) // fails, rather than hangs, if the UTF-8 check loops
+    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void modifyResponseAndRequest_acceptMultibyteTextLongerThanTheUtf8CheckBuffer() {
         // Two-, three- and four-byte characters, the last a surrogate pair, repeated past the check's 4096-char buffer;
         // the leading "a" shifts them so a surrogate pair straddles each 4096-char boundary.

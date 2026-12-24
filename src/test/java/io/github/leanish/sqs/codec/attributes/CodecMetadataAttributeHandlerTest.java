@@ -65,6 +65,14 @@ class CodecMetadataAttributeHandlerTest {
         assertThat(formattedMetadata(metadata)).isEqualTo(expectedCanonicalMetadata);
     }
 
+    @Test
+    void fromAttributes_readsTheRawLengthOnlyWithCompression() {
+        assertThat(CodecMetadataAttributeHandler.fromAttributes(metadataAttributes("v=1;c=gzip;e=base64;h=none;l=0")).rawLength())
+                .hasValue(0);
+        assertThat(CodecMetadataAttributeHandler.fromAttributes(metadataAttributes("v=1;c=none;e=base64;h=none;l=7")).rawLength())
+                .isEmpty();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", ";l=", ";l=-1", ";l=abc", ";l=99999999999"})
     void fromAttributes_readsAnUnusableRawLengthAsAbsent(String rawLength) {

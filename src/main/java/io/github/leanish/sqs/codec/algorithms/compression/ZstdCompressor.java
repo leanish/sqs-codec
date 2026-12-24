@@ -31,8 +31,8 @@ public class ZstdCompressor implements Compressor {
     private static final int MIN_WINDOW_LOG = 10;
     private static final int ONE_STEP_INITIAL_CAPACITY = 1024 * 1024;
     private static final int ONE_STEP_GROWTH = 4;
-    // The one-step buffer's ceiling: HotSpot refuses array lengths close to Integer.MAX_VALUE even with heap to spare
-    // (down to 2^31 - 32 bytes with -XX:ObjectAlignmentInBytes=256), so it stays clear of them.
+    // HotSpot refuses array lengths close to Integer.MAX_VALUE even with heap to spare (from 2^31 - 32 bytes up, with
+    // -XX:ObjectAlignmentInBytes=256), so this stays clear of them.
     private static final int MAX_ARRAY_LENGTH = Integer.MAX_VALUE - 64;
     private final @Nullable CompressionLevel compressionLevel;
 
@@ -64,8 +64,7 @@ public class ZstdCompressor implements Compressor {
         BoundedReads.requireNonNegative(maxLength);
         try (ByteArrayInputStream compressedStream = new ByteArrayInputStream(payload);
                 ZstdInputStreamNoFinalizer inputStream = new ZstdInputStreamNoFinalizer(compressedStream)) {
-            // Buffered streaming refuses a frame whose declared window exceeds this maximum, so it never accepts a window
-            // larger than the limit needs. This caps the window, not native memory: its buffers add block overhead.
+            // Caps the window, not native memory: zstd's buffers add block overhead.
             inputStream.setLongMax(windowLogFor(maxLength));
             return BoundedReads.readAtMost(inputStream, maxLength, ALGORITHM);
         } catch (DecompressedPayloadTooLargeException e) {
@@ -73,7 +72,7 @@ public class ZstdCompressor implements Compressor {
         } catch (ZstdIOException e) {
             if (e.getErrorCode() == Zstd.errFrameParameterWindowTooLarge()) {
                 // Until 0.7.0: 0.5.x streamed its frames, which can declare the level's window (128 MiB at MAXIMUM) even
-                // for a few bytes of input. The streaming decoder is closed by now, and the payload is decoded again.
+                // for a few bytes of input.
                 return decompressInOneStep(payload, maxLength);
             }
             throw CompressionException.decompress(ALGORITHM, e);
@@ -91,7 +90,6 @@ public class ZstdCompressor implements Compressor {
      */
     @Deprecated(since = "0.6.0")
     @Override
-    // Declared again so code that looks the 0.5.x method up on this class (getDeclaredMethod) still finds it.
     public byte[] decompress(byte[] payload) {
         return Compressor.super.decompress(payload);
     }

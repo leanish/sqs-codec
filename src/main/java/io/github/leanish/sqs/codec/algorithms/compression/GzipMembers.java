@@ -79,7 +79,6 @@ final class GzipMembers {
             output.write(buffer, 0, read);
             crc.update(buffer, 0, read);
         }
-        // The inflater was given the rest of the payload, so the deflate stream ended where its unread bytes begin.
         position = payload.length - inflater.getRemaining();
     }
 
@@ -90,8 +89,8 @@ final class GzipMembers {
         } catch (DataFormatException e) {
             throw new ZipException(e.getMessage());
         }
-        // Raw deflate has no preset dictionary, so no output before the end means missing input; anything else is
-        // refused rather than retried forever.
+        // Raw deflate has no preset dictionary, so only missing input should stop it. Anything else is refused, because
+        // retrying it could loop forever.
         if (read == 0 && !inflater.finished()) {
             throw inflater.needsInput()
                     ? new EOFException("Unexpected end of ZLIB input stream")
@@ -101,7 +100,6 @@ final class GzipMembers {
     }
 
     private void readTrailer() throws IOException {
-        // Left to right, as in GZIPInputStream: a wrong CRC is reported before a missing ISIZE.
         if (readUnsignedInt() != crc.getValue()
                 || readUnsignedInt() != (inflater.getBytesWritten() & 0xffffffffL)) {
             throw new ZipException("Corrupt GZIP trailer");

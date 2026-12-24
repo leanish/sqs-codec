@@ -43,7 +43,7 @@ public interface Compressor {
      */
     @Deprecated(since = "0.6.0")
     default byte[] decompress(byte[] payload) {
-        // SqsCodecInterceptor.DEFAULT_MAX_DECODED_PAYLOAD_BYTES, written out so this package doesn't depend on the root one.
+        // Written out so this package doesn't depend on the root one, which has the constant.
         return decompress(payload, 16 * 1024 * 1024);
     }
 }

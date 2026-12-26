@@ -1,6 +1,6 @@
 # Release validation
 
-How each release and its candidates were checked: what each reviewer added, the rough cost per model, and the evidence
+How each release since 0.6.0 and its candidates were checked: what each reviewer added, the rough cost per model, and the evidence
 from real runs, including the checks after publishing. Known limitations are in `docs/coverage-gaps.md`.
 
 Reviewers, by role:

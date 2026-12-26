@@ -133,7 +133,7 @@ public class CodecMetadataAttributeHandler {
      * Writes this metadata as {@code x-codec-meta}: only the keys this version knows, in its key order, and metadata read
      * as version {@code 1.y} as {@code v=1}, since neither the minor nor unknown keys are kept; the checksum value is
      * written as it was parsed. To forward a message, pass on its attributes as they are, as the interceptor does for an
-     * already encoded message.
+     * already encoded message. If the interceptor decoded the body on receive, remove {@code x-codec-meta} instead.
      *
      * @param attributes the message attributes to write into
      */

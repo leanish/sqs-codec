@@ -47,7 +47,7 @@ Clients can move in any order once their traffic passes a few checks. FIFO queue
 ## Go deeper
 
 - [Reference](docs/reference.md): every default, limit, [attribute](docs/reference.md#attributes) and [exception](docs/reference.md#error-handling)
-- [Validation](docs/validation.md): how each release was tested
+- [Validation](docs/validation.md): how each release from 0.6.0 on was tested
 - [Known gaps](docs/coverage-gaps.md) and [ASCII85](docs/ascii85.md), an experimental encoding
 
 **Contributing:** `./gradlew check` (needs Docker), then `./gradlew pitest`.

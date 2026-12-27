@@ -82,7 +82,7 @@ If compression, encoding and checksum are all `none`, there is no attribute. Met
 - Compare checksums in their unpadded form: padding isn't removed for you.
 - Always write `l` when you compress. 0.6.x treats a missing or unreadable one as absent, but [0.7.0 will refuse it](#before-070).
 
-**Attribute limit:** SQS allows 100 message attributes, and `x-codec-meta` counts as one. A message with too many fails before it's sent. Version 0.6.2 and earlier still apply SQS's previous limit, 10.
+**Attribute limit:** SQS allows 100 message attributes, and `x-codec-meta` counts as one. A message with too many fails before it's sent, and its whole batch with it. Producers and relays on 0.6.2 or earlier refuse more than 10, SQS's previous limit, so keep to 10 on any path that still uses them or may roll back to them. Receiving has no such check.
 
 ### Metadata versions
 

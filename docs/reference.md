@@ -56,7 +56,7 @@ A tiny compressed message can expand to gigabytes. `maxDecodedPayloadBytes` stop
 
 Two details about memory:
 
-- **Zstd** compresses in one pass, with a buffer about the size of the body, and can't take a body close to 2 GiB. On receive it accepts a frame's window up to the limit, rounded up to a power of two. Until 0.7.0, a frame with a larger window, which 0.5.x could write, is tried again in one step, into an array no larger than the limit. It starts at 1 MiB or less and grows fourfold, decoding again each time.
+- **Zstd** compresses in one pass, with a buffer about the size of the body, and can't take a body close to 2 GiB. On receive it accepts a frame's window up to the limit, rounded up to a power of two. Until 0.7.0, a frame with a larger window, which 0.5.x could write, is tried again in one step, into an array no larger than the limit. It starts at 1 MiB, or at the limit if that's lower. While the body doesn't fit, it grows up to fourfold, never past the limit, and decodes again.
 - **Snappy** states its decoded length up front. A length over the limit is refused before the memory for the decoded body is reserved.
 
 ## Attributes
@@ -170,7 +170,7 @@ Before the change, start sending an explicit `MessageDeduplicationId`, the same 
 - **Size:** a producer configured to compress or encode refuses an original body whose UTF-8 byte length exceeds its configured limit, which defaults to 16 MiB. If you need more, raise the limit on producers and consumers together.
 - **`l` is always written when compressing.** It counts toward SQS's message size, so a message that was already near the limit can go over.
 - **Zstd can compress to a different size** than in 0.5.x, even if you already wrote `l`. Check the final size of messages and batches near SQS's limit, and the per-entry results of batches.
-- **API:** 0.5.x's public method signatures are still there. `withIncludeRawPayloadLength(boolean)` and the three-argument `CodecMetadataAttributeHandler.forOutbound` are deprecated and ignore their flag. `forOutbound` also refuses any version but `1`. A compressor's `decompress(byte[])` is still there, deprecated too, and now stops at 16 MiB, unless your own compressor overrides it.
+- **API:** 0.5.x's public method signatures are still there. `withIncludeRawPayloadLength(boolean)` and the three-argument `CodecMetadataAttributeHandler.forOutbound` are deprecated and ignore their flag. `forOutbound` also refuses any version but `1`. Every built-in compressor still declares `decompress(byte[])`, deprecated too, and it now stops at 16 MiB. So does the one your own compressor inherits, unless it overrides it.
 - **Your own `Compressor`** must implement `decompress(byte[], int)` to compile. An already compiled one throws `AbstractMethodError` if that method is called; the interceptor never calls it.
 
 ### Rolling a consumer back to 0.5.x

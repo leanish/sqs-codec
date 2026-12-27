@@ -724,9 +724,13 @@ class SqsCodecInterceptorTest {
 
     @Test
     void modifyRequest_alreadyPresentAttributes_attributeLimitNotExceededAtOneHundredTotal() {
+        byte[] payload = PAYLOAD.getBytes(StandardCharsets.UTF_8);
+        // Compressed, so encoding it again with the default interceptor would change its metadata.
+        Map<String, MessageAttributeValue> attributes = customAttributes(99);
+        attributes.putAll(codecAttributes(payload, CompressionAlgorithm.ZSTD, ChecksumAlgorithm.MD5));
         SendMessageRequest request = SendMessageRequest.builder()
-                .messageBody(PAYLOAD)
-                .messageAttributes(preEncodedAttributesWithCustomAttributes(99))
+                .messageBody(new String(new Codec(CompressionAlgorithm.ZSTD).encode(payload), StandardCharsets.UTF_8))
+                .messageAttributes(attributes)
                 .build();
 
         SdkRequest modified = SqsCodecInterceptor.defaultInterceptor()
@@ -752,11 +756,15 @@ class SqsCodecInterceptorTest {
 
     @Test
     void modifyRequest_batch_alreadyPresentAttributes_attributeLimitNotExceededAtOneHundredTotal() {
+        byte[] payload = PAYLOAD.getBytes(StandardCharsets.UTF_8);
+        // Compressed, so encoding it again with the default interceptor would change its metadata.
+        Map<String, MessageAttributeValue> attributes = customAttributes(99);
+        attributes.putAll(codecAttributes(payload, CompressionAlgorithm.ZSTD, ChecksumAlgorithm.MD5));
         SendMessageBatchRequest request = SendMessageBatchRequest.builder()
                 .entries(SendMessageBatchRequestEntry.builder()
                         .id("pre-encoded")
-                        .messageBody(PAYLOAD)
-                        .messageAttributes(preEncodedAttributesWithCustomAttributes(99))
+                        .messageBody(new String(new Codec(CompressionAlgorithm.ZSTD).encode(payload), StandardCharsets.UTF_8))
+                        .messageAttributes(attributes)
                         .build())
                 .build();
 

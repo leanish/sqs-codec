@@ -8,6 +8,7 @@ package io.github.leanish.sqs.codec;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.lang.module.ModuleDescriptor.Version;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -35,12 +36,12 @@ class DocumentedVersionTest {
     }
 
     @Test
-    void newestReleaseIsTheBuildsVersionUnlessItIsASnapshot() throws IOException {
+    void buildVersionIsTheNewestReleaseOrASnapshotOfALaterOne() throws IOException {
         Matcher build = BUILD_VERSION.matcher(Files.readString(Path.of("build.gradle.kts")));
         assertThat(build.find()).isTrue();
 
-        boolean snapshot = build.group(2) != null;
-        assertThat(build.group(1).equals(newestReleasedVersion())).as("build version: %s", build.group()).isNotEqualTo(snapshot);
+        int order = Version.parse(build.group(1)).compareTo(Version.parse(newestReleasedVersion()));
+        assertThat(Integer.signum(order)).as("build version: %s", build.group()).isEqualTo(build.group(2) == null ? 0 : 1);
     }
 
     private static String newestReleasedVersion() throws IOException {

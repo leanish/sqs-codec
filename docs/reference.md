@@ -50,6 +50,8 @@ A tiny compressed message can expand to gigabytes. `maxDecodedPayloadBytes` stop
 - **It covers sends too.** An interceptor set to compress or encode refuses a larger body before SQS sees it, because consumers with the same limit would refuse it. In a batch, the whole batch fails. This applies even if the body would have gone out uncompressed.
 - **Keep every consumer's limit at least as large as its producers'.**
 - **It doesn't cover** bodies that are neither compressed nor encoded. Their size isn't checked.
+- **`DecompressedPayloadTooLargeException` doesn't tell you the real size.** Raising the limit may not be enough.
+- **On zstd-jni's 32-bit native builds, keep it at 1 GiB or less.** Over that, every zstd message fails, even a small one.
 - **It isn't a memory limit.** Ten messages can decode to ten times as much, before buffers, `String` copies and concurrent receives.
 
 Two details about memory:
@@ -71,18 +73,20 @@ v=1;c=zstd;e=base64;h=md5;s=t2tngCwK9b7C9eqVQunqfg;l=12
 | `c` | Compression: `zstd`, `gzip`, `snappy`, `none` | Always | Missing means `none` |
 | `e` | Encoding: `base64`, `ascii85`, `none` | Always | Required. `none` only when `c=none` |
 | `h` | Checksum algorithm: `md5`, `sha256`, `none` | Always | Missing means `none` |
-| `s` | Checksum of the original body, in URL-safe Base64 without padding | Unless `h=none` | Required with a checksum, refused without one |
+| `s` | Checksum of the original body, in URL-safe Base64 without padding | Unless `h=none` | Required, and not blank, when `h` names a checksum. Refused when `h=none` |
 | `l` | Bytes in the original body | When compressed | Must match the decoded length. Ignored when `c=none` |
 
 If compression, encoding and checksum are all `none`, there is no attribute. Metadata that says so is refused.
 
 **Writing it yourself?**
-- Pairs are `key=value`, separated by `;`, in any order. Keys and algorithm names ignore case.
+- Pairs are `key=value`, separated by `;`, in any order. Keys and algorithm names ignore case, and spaces around keys and values are trimmed.
 - A repeated key is refused. An unknown key is ignored.
 - Compare checksums in their unpadded form: padding isn't removed for you.
-- Always write `l` when you compress. 0.6.x treats a missing or unreadable one as absent, but [0.7.0 will refuse it](#before-070).
+- Always write `l` when you compress. 0.6.x treats a missing, negative or unreadable one as absent, but [0.7.0 will refuse it](#before-070).
 
-**Attribute limit:** SQS allows 100 message attributes, and `x-codec-meta` counts as one. A message with too many fails before it's sent, and its whole batch with it. Producers and relays on 0.6.2 or earlier refuse more than 10, SQS's previous limit, so keep to 10 on any path that still uses them or may roll back to them. Receiving has no such check.
+**Attribute limit:** SQS allows 100 message attributes [in its commercial and GovCloud (US) Regions](https://aws.amazon.com/about-aws/whats-new/2026/12/amazon-sqs-100-message-attributes/), and `x-codec-meta` counts as one. A message with too many fails before it's sent, and its whole batch with it. Producers and relays on 0.6.2 or earlier refuse more than 10, SQS's previous limit, so keep to 10 on any path that still uses them or may roll back to them. Receiving has no such check.
+
+**Size:** a message's body and its message attributes, `x-codec-meta` included, share SQS's 1 MiB limit, and a batch shares it among all its messages. Message system attributes don't count. sqs-codec doesn't check it: a batch within the attribute limit can still be too large, and SQS refuses it whole.
 
 ### Metadata versions
 
@@ -112,12 +116,12 @@ Every message the codec refuses fails with a `CodecException`, usually one of th
 | `UnsupportedAlgorithmException` | Unknown compression, encoding or checksum name |
 | `InvalidPayloadException` | The body doesn't decode, or isn't valid UTF-8 |
 | `CompressionException` | It doesn't decompress, or its length doesn't match `l` |
-| `DecompressedPayloadTooLargeException` | Over the [size limit](#size-limit). It extends `CompressionException`, so catch it first |
+| `DecompressedPayloadTooLargeException` | Refused by the [size limit](#size-limit). It extends `CompressionException`, so catch it first |
 | `ChecksumValidationException` | The checksum is missing or doesn't match, or there is one with `h=none` |
 
-Too many attributes is a plain `CodecException`.
+Too many attributes is a plain `CodecException`. Once the metadata is read and the body decoded, the checks run in this order: `l`, the checksum, then UTF-8.
 
-**On receive, the SDK wraps it.** `SqsClient` throws an `SdkClientException`. With `SqsAsyncClient` the future fails, so `join()` throws a `CompletionException` and `get()` an `ExecutionException`. Look for the codec's exception among the causes:
+**On receive, the SDK wraps it** (checked with AWS SDK 2.57.13: by running it for `SqsClient`, and in its source for `SqsAsyncClient`). `SqsClient` throws an `SdkClientException`. With `SqsAsyncClient` the future fails, so `join()` throws a `CompletionException` and `get()` an `ExecutionException`. Look for the codec's exception among the causes:
 
 ```java
 try {
@@ -134,9 +138,7 @@ try {
 }
 ```
 
-**On send, it isn't wrapped.** `SqsClient` throws the codec's exception itself, and `SqsAsyncClient`'s future fails with it as the cause. Nothing reaches SQS.
-
-This wrapping was checked with AWS SDK 2.57.13: by running it for `SqsClient`, and in its source for `SqsAsyncClient`.
+**On send, it isn't wrapped** (same version). `SqsClient` throws the codec's exception itself, and `SqsAsyncClient`'s future fails with it as the cause. Nothing reaches SQS.
 
 **Wrong settings fail when you set them:** a limit of zero with `IllegalArgumentException`, a level for Snappy or `NONE` with `UnsupportedAlgorithmException`.
 

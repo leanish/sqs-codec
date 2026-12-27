@@ -30,7 +30,7 @@ dependencies {
 }
 ```
 
-Runs on Java 17 or newer, with the AWS SDK v2 `sqs` module your application already uses. It's published to [GitHub Packages](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-gradle-registry), so add `https://maven.pkg.github.com/leanish/sqs-codec` to your repositories, with a GitHub token that can read packages. [Changelog](CHANGELOG.md).
+Runs on Java 17 or newer, with the AWS SDK v2 `sqs` module your application already uses. It's published to [GitHub Packages](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-gradle-registry). For local installs, add `https://maven.pkg.github.com/leanish/sqs-codec` to your Gradle repositories and authenticate with your GitHub username and a personal access token (classic) with `read:packages`. [Changelog](CHANGELOG.md).
 
 ## Before you turn it on
 

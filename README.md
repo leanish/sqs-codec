@@ -30,7 +30,7 @@ dependencies {
 }
 ```
 
-Runs on Java 17 or newer, with the AWS SDK v2 `sqs` module your application already uses. It's published to [GitHub Packages](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-gradle-registry), so add `https://maven.pkg.github.com/leanish/sqs-codec` to your repositories. [Changelog](CHANGELOG.md).
+Runs on Java 17 or newer, with the AWS SDK v2 `sqs` module your application already uses. It's published to [GitHub Packages](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-gradle-registry), so add `https://maven.pkg.github.com/leanish/sqs-codec` to your repositories, with a GitHub token that can read packages. [Changelog](CHANGELOG.md).
 
 ## Before you turn it on
 
@@ -38,7 +38,7 @@ Runs on Java 17 or newer, with the AWS SDK v2 `sqs` module your application alre
 - **Upgrade consumers first.** One without the interceptor sees the compressed text.
 - **One bad message fails the whole receive**, up to ten messages. sqs-codec deletes nothing, so it can come back: [configure a dead-letter queue](docs/reference.md#what-happens-to-a-message).
 - **A checksum isn't a signature.** It detects accidents, not attackers. Control who can send with the queue's policy.
-- **It uses one of the 100 message attributes** that SQS allows. Up to version 0.6.2, sqs-codec allows only 10, [SQS's earlier limit](docs/reference.md#attributes).
+- **Its metadata takes one message attribute**, and SQS allows 100. Up to version 0.6.2, sqs-codec allows only 10: keep to that [while you may roll back](docs/reference.md#attributes).
 
 ## Upgrading from 0.5.x
 

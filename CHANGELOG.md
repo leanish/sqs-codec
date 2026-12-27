@@ -9,7 +9,7 @@ All notable changes to this project are documented in this file.
   [the limit SQS raised in December 2026](https://aws.amazon.com/about-aws/whats-new/2026/12/amazon-sqs-100-message-attributes/).
   The total includes `x-codec-meta`, so a message that carries it has room for 99 others.
 - Upgraded `software.amazon.awssdk:bom` (compile-only and tests) from `2.60.4` to `2.61.4`, and java-conventions (build
-  checks and publishing workflow) from `0.7.1` to `0.7.2`.
+  checks and publishing workflow) from `0.7.1` to `0.7.3`.
 
 ## 0.6.2 - 2026-12-22
 

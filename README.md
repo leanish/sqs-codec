@@ -38,7 +38,7 @@ Runs on Java 17 or newer, with the AWS SDK v2 `sqs` module your application alre
 - **Upgrade consumers first.** One without the interceptor sees the compressed text.
 - **One bad message fails the whole receive**, up to ten messages. sqs-codec deletes nothing, so it can come back: [configure a dead-letter queue](docs/reference.md#what-happens-to-a-message).
 - **A checksum isn't a signature.** It detects accidents, not attackers. Control who can send with the queue's policy.
-- **It uses one of the 100 message attributes** that SQS allows. Version 0.6.2 still applies SQS's [earlier, lower limit](docs/reference.md#attributes).
+- **It uses one of the 100 message attributes** that SQS allows. Up to version 0.6.2, sqs-codec allows only 10, [SQS's earlier limit](docs/reference.md#attributes).
 
 ## Upgrading from 0.5.x
 

@@ -31,6 +31,7 @@ import io.github.leanish.sqs.codec.attributes.CodecAttributes;
 import io.github.leanish.sqs.codec.attributes.MessageAttributeUtils;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.sqs.SqsClient;
 import software.amazon.awssdk.services.sqs.model.CreateQueueRequest;
@@ -377,6 +378,7 @@ class SqsCodecInterceptorIntegrationTest {
             } catch (RuntimeException e) {
                 RuntimeException match = findCause(e, expectedType);
                 if (match != null && expectedMessage.equals(match.getMessage())) {
+                    assertThat(e).isExactlyInstanceOf(SdkClientException.class);
                     return;
                 }
                 throw e;

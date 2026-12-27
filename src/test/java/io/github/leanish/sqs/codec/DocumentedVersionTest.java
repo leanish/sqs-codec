@@ -14,12 +14,14 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class DocumentedVersionTest {
 
     private static final Pattern INSTALL_SNIPPET = Pattern.compile("io\\.github\\.leanish:sqs-codec:([^\"'`\\s]*)");
+    private static final Pattern BUILD_VERSION = Pattern.compile("(?m)^version = \"(\\d+\\.\\d+\\.\\d+)(-SNAPSHOT)?\"$");
     private static final Pattern RELEASE_HEADING = Pattern.compile("## (\\d+\\.\\d+\\.\\d+) - \\d{4}-\\d{2}-\\d{2}");
 
     @ParameterizedTest
@@ -30,6 +32,15 @@ class DocumentedVersionTest {
                 .toList();
 
         assertThat(versions).isNotEmpty().containsOnly(newestReleasedVersion());
+    }
+
+    @Test
+    void newestReleaseIsTheBuildsVersionUnlessItIsASnapshot() throws IOException {
+        Matcher build = BUILD_VERSION.matcher(Files.readString(Path.of("build.gradle.kts")));
+        assertThat(build.find()).isTrue();
+
+        boolean snapshot = build.group(2) != null;
+        assertThat(build.group(1).equals(newestReleasedVersion())).as("build version: %s", build.group()).isNotEqualTo(snapshot);
     }
 
     private static String newestReleasedVersion() throws IOException {

@@ -14,8 +14,8 @@ val targetJavaVersion = 17
 val defaultTestRuntimeJavaVersion = 25
 
 dependencies {
-    compileOnly(platform("software.amazon.awssdk:bom:2.60.4"))
-    testImplementation(platform("software.amazon.awssdk:bom:2.60.4"))
+    compileOnly(platform("software.amazon.awssdk:bom:2.61.4"))
+    testImplementation(platform("software.amazon.awssdk:bom:2.61.4"))
     testImplementation(platform("org.mockito:mockito-bom:5.25.0"))
     mockitoAgent(platform("org.mockito:mockito-bom:5.25.0"))
     testImplementation(platform("org.testcontainers:testcontainers-bom:2.0.5"))

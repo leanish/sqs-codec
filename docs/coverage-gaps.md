@@ -3,6 +3,54 @@
 Limitations and evidence gaps that remained when each release shipped, with their impact. Planned fixes are noted where
 agreed.
 
+## 0.6.3
+
+Reviewed: the full change from `v0.6.2` to `v0.6.3-rc.4`, through three reviewed candidates. `docs/validation.md` lists the
+reviews and real runs. 0.6.3 is rc.4 with only release metadata changed. The older entries weren't re-checked one by one
+against 0.6.3.
+
+- **The supply-chain check is more lenient than at 0.6.2.** The gate moved from 0.11.1 to 0.12.3, whose policy changed.
+  An advisory that only a dependency's own repository publishes now gives a warning in two cases:
+  - on full scans, such as those on `main`;
+  - on PRs that leave the affected version and its locations unchanged, when the advisory is tagged as malware.
+
+  A lookup of reviewed advisories that fails or is inconclusive doesn't qualify for the warning. The check is still not
+  required to merge, and publishing doesn't depend on it.
+- The full scans of rc.4 and the v0.6.3 merge commit both passed with the same 13 repository-only advisory warnings.
+  - Nine are for Netty, which the AWS SDK brings to the tests' runtime classpath (#225 to #229). The published POM and
+    Gradle module don't include it.
+  - Three are for snappy-java (#249):
+    [GHSA-38mq-6x86-f2qc](https://github.com/xerial/snappy-java/security/advisories/GHSA-38mq-6x86-f2qc),
+    [GHSA-pj67-9mg6-22fw](https://github.com/xerial/snappy-java/security/advisories/GHSA-pj67-9mg6-22fw) and
+    [GHSA-xgqv-gc76-3j76](https://github.com/xerial/snappy-java/security/advisories/GHSA-xgqv-gc76-3j76). They affect
+    `SnappyFramedInputStream`, `SnappyInputStream` and `BitShuffle`, which this library doesn't use. 1.1.10.13 fixes them,
+    and was still within the seven-day wait for new versions.
+  - One is for zstd-jni 1.6.0-2 (#224), explained under 0.6.2.
+- **The limit of 100 attributes wasn't tried on live AWS.** The 100-attribute boundary was tested through direct
+  interceptor calls. AWS announced the service increase for [commercial and GovCloud
+  (US)](https://aws.amazon.com/about-aws/whats-new/2026/12/amazon-sqs-100-message-attributes/), and
+  [China](https://www.amazonaws.cn/en/new/2026/amazon-sqs-supports-up-to-100-message-attributes/) Regions. An endpoint
+  with a lower limit can now receive a request the previous codec would have rejected locally. In a batch, that endpoint
+  may reject the oversized entry while accepting other entries.
+- **Test gaps:**
+  - No test forwards an already encoded message with exactly 100 attributes. It goes through the same validator as the
+    tested sends.
+  - The test on the documented versions compares them with the CHANGELOG, not with the build's version.
+  - With AWS SDK 2.61.4, the sync integration tests find the codec exception in the receive failure's cause chain. They
+    leave the exact outer exception type unverified.
+- **Texts in the reference to correct:**
+  - The 32-bit zstd limit affects decoding, including the check of an already encoded message on send. It doesn't affect
+    every zstd message.
+  - The 16 MiB cap of `decompress(byte[])` applies to the default implementation and the built-in compressors, not to a
+    custom one that overrides it.
+  - The tests on JDK 17 and 21 are a separate workflow, run by hand or from publishing, not on every PR.
+  - The exception table groups missing `v` or `e` and all-`none` metadata under malformed metadata without naming those
+    cases. It omits `UnavailableAlgorithmException`.
+  - The reference also dropped how to clear a compression level with `null`, that the built-in compressors still declare
+    the deprecated one-argument `decompress` method, and that callers can inspect
+    `ChecksumValidationException.detail()`.
+  - The compression level isn't said to stay out of the metadata, and some detail on memory use while decoding is gone.
+
 ## 0.6.2
 
 Reviewed: the full change from `v0.6.1` to `v0.6.2-rc.1`. `docs/validation.md` lists the reviews and real runs. 0.6.2 is

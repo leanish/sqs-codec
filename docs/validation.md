@@ -14,6 +14,72 @@ dismissed to Sol to confirm.
 The usage table covers the logged Haiku, Sol and Astra reviews. Codex input is mostly cached thread context, so its
 uncached share is given too. No prices are applied.
 
+## 0.6.3 - 2026-12-27
+
+Four candidates, compared with the deployed `v0.6.2`; the release is `v0.6.3` at `051ff0c`. One behavior changed: messages
+can carry up to 100 message attributes, up from 10 (#238). The rest is a shorter README with a new reference, comments,
+tests, and build upgrades. Sol did the last review in Astra's place, by the owner's decision.
+
+| Candidate | Commit | Why the next candidate was cut |
+| --- | --- | --- |
+| rc.1 | `f257ab6` | The owner asked to release on java-conventions 0.7.3 (#252, #253). No review ran on it. |
+| rc.2 | `80f4712` | The rewritten docs had lost size limits and metadata rules that 0.6.2's README gave (#254). |
+| rc.3 | `9bdacd9` | They had also lost length, version and upgrade rules (#255). |
+| rc.4 | `c3f492e` | No blocker remained: released. |
+
+The release PR (#256) changed only the version, the CHANGELOG heading and the two documented versions.
+
+### What each reviewer added
+
+- **Haiku** reviewed claims, checklist items and evidence gaps on rc.2, rc.3 and rc.4. It raised no blocker and flagged
+  several documentation gaps, including the missing statement that compression level stays out of the metadata. Sol
+  confirmed that the ASCII85 reader's behavior was unchanged and that the interceptor uses only built-in compressors.
+- **Sol** identified documentation omissions that led to rc.3 and rc.4. The unprimed rc.4 review compared the full
+  v0.6.2 README with the new docs, verified the candidate evidence and found no release blocker.
+- **Sol**, in the last rc.4 review, found that the draft release notes promised compatibility with older consumers too
+  broadly. Only 0.6.1 and 0.6.2 had been tested at 100 total attributes, and 0.4.0 could not decode ASCII85. The notes
+  were narrowed before publication.
+
+### Rough cost per model
+
+| Reviewer | Calls | Input tokens | Of which uncached | Output tokens |
+| --- | --- | --- | --- | --- |
+| Sol, rc.2 | 1 review, 1 follow-up | 3.79M | 0.16M | 16K |
+| Sol, rc.3 | 1 review, 1 follow-up | 3.53M | 0.17M | 18K |
+| Sol, rc.4 | 2 reviews, 1 follow-up | 5.78M | 0.18M | 19K |
+| Sol, before rc.2 | 4 calls on the preparation and #252 | 1.84M | 0.14M | 10K |
+
+The nine Haiku reviews used 366K tokens, input and output together.
+
+### Real runs
+
+- The rc.2 and rc.3 logs show the same PIT totals and consumer outcomes as rc.4. The first rc.2 supply-chain scan
+  stopped after an HTTP 429 while looking up the java-conventions plugin marker POM. The rerun passed.
+- **rc.4**
+  - `./gradlew clean build pitest publishToMavenLocal` on JDK 25 passed: 467 tests, none skipped, including the 9
+    LocalStack integration tests. PIT detected 301 of 304 mutations: 299 killed and 2 timed out.
+  - `test` with the JDK 17 and JDK 21 properties: 467 tests each, none skipped or failed.
+  - A consumer called the interceptor directly with the 40 synthetic messages used for 0.6.2. The published 0.6.2 read
+    the candidate's 40 and the candidate read 0.6.2's 40, all equal to the originals. Both sets are identical byte for
+    byte.
+  - The same consumer's over-limit send and receive, and a receive with a damaged body, were refused.
+  - In direct interceptor calls, rc.4 accepted 99 application attributes plus its own in single and batch sends and
+    refused 100 application attributes. With its own attribute enabled, 0.6.2 refused 10 application attributes. The
+    0.6.1 and 0.6.2 interceptors both recovered the original body from a message carrying 100 total attributes.
+  - The generated POM equals 0.6.2's except for the version, with one license.
+  - On `main`, Build, PIT, CodeQL, the dependency graph and `supply-chain` passed.
+- **The release itself:**
+  - #256's `clean check` passed locally with the same 467 tests, and all its CI checks passed.
+  - On the merge commit, Build, PIT, CodeQL, the dependency graph and `supply-chain` passed.
+  - The publish from `v0.6.3` (Actions run 52112559282) passed its JDK 25 build and its JDK 17 and 21 tests, then staged
+    and uploaded the publication.
+  - The consumer resolved 0.6.3 from GitHub Packages. The 40 messages it wrote are identical to the candidate's, 0.6.2
+    read them, and 0.6.3 read 0.6.2's on JDK 17. The published POM differs from 0.6.2's only in the version.
+  - Direct calls to the published 0.6.3 interceptor reproduced rc.4's three refusals and its outbound attribute
+    boundary. Its receive interceptor recovered the original body from a message carrying 100 total attributes.
+- **Not exercised:** live AWS, FIFO delivery, a batch near SQS's size limit, async receive end to end, and the release with
+  an older AWS SDK.
+
 ## 0.6.2 - 2026-12-22
 
 One candidate, `v0.6.2-rc.1` at `f0282f8`, compared with the deployed `v0.6.1`; the release is `v0.6.2` at `5300867`. No

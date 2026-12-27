@@ -41,11 +41,11 @@ SqsClient client = SqsClient.builder()
 
 **On receive**, it asks SQS for `x-codec-meta`, decodes the body and checks it against the length and checksum in the metadata, if they are there. The decoded body must be valid UTF-8. A message without the attribute passes through untouched.
 
-**One refused message fails the whole receive**, up to ten messages. The codec deletes nothing, so they can come back after the visibility timeout. A redrive policy moves a repeat offender to a dead-letter queue.
+**One refused message fails the whole receive**, up to ten messages. The codec deletes nothing, so they can come back after the visibility timeout. A redrive policy moves them to a dead-letter queue. SQS uses each message's receive count for redrive, even when a different message failed decoding.
 
 ## Size limit
 
-A tiny compressed message can expand to gigabytes. `maxDecodedPayloadBytes` stops it: whatever the message claims, decoding fails with `DecompressedPayloadTooLargeException` when it passes the limit.
+A tiny compressed message can expand to gigabytes. `maxDecodedPayloadBytes` stops it: whatever the message claims, decoding fails with `DecompressedPayloadTooLargeException` when it passes the limit. The sender's `l` is checked after decoding and never lowers the decode limit.
 
 - **It covers sends too.** An interceptor set to compress or encode refuses a larger body before SQS sees it, because consumers with the same limit would refuse it. In a batch, the whole batch fails. This applies even if the body would have gone out uncompressed.
 - **Keep every consumer's limit at least as large as its producers'.**
@@ -74,7 +74,7 @@ v=1;c=zstd;e=base64;h=md5;s=t2tngCwK9b7C9eqVQunqfg;l=12
 | `e` | Encoding: `base64`, `ascii85`, `none` | Always | Required. `none` only when `c=none` |
 | `h` | Checksum algorithm: `md5`, `sha256`, `none` | Always | Missing means `none` |
 | `s` | Checksum of the original body, in URL-safe Base64 without padding | Unless `h=none` | Required, and not blank, when `h` names a checksum. Refused when `h=none` |
-| `l` | Bytes in the original body | When compressed | Must match the decoded length. Ignored when `c=none` |
+| `l` | Length of the original body, before compressing, in UTF-8 bytes | When compressed | Must match the decoded length. Ignored when `c=none` |
 
 If compression, encoding and checksum are all `none`, there is no attribute. Metadata that says so is refused.
 
@@ -82,19 +82,19 @@ If compression, encoding and checksum are all `none`, there is no attribute. Met
 - Pairs are `key=value`, separated by `;`, in any order. Keys and algorithm names ignore case, and spaces around keys and values are trimmed.
 - A repeated key is refused. An unknown key is ignored.
 - Compare checksums in their unpadded form: padding isn't removed for you.
-- Always write `l` when you compress. 0.6.x treats a missing, negative or unreadable one as absent, but [0.7.0 will refuse it](#before-070).
+- Always write `l` when you compress: the length of the original body, not of the compressed or encoded one. In 0.6.x, a trimmed `l` that `Integer.parseInt` reads as non-negative must match the decoded length, and a missing or unusable `l` is treated as absent. [0.7.0 will refuse those](#before-070).
 
 **Attribute limit:** SQS allows 100 message attributes [in its commercial and GovCloud (US) Regions](https://aws.amazon.com/about-aws/whats-new/2026/12/amazon-sqs-100-message-attributes/), and `x-codec-meta` counts as one. A message with too many fails before it's sent, and its whole batch with it. Producers and relays on 0.6.2 or earlier refuse more than 10, SQS's previous limit, so keep to 10 on any path that still uses them or may roll back to them. Receiving has no such check.
 
-**Size:** a message's body and its message attributes, `x-codec-meta` included, share SQS's 1 MiB limit, and a batch shares it among all its messages. Message system attributes don't count. sqs-codec doesn't check it: a batch within the attribute limit can still be too large, and SQS refuses it whole.
+**Size:** a message's body and its message attributes, `x-codec-meta` included, share SQS's 1 MiB limit, and a batch shares it among all its messages. A queue can set a lower one. Message system attributes don't count. sqs-codec leaves size checks to SQS, which rejects a batch over the combined limit and can report individual entry failures in a successful response.
 
 ### Metadata versions
 
-`v` is `1` or `1.<minor>`, written plainly: `01`, `+1` and `1.01` are refused. This version writes `1` and reads every `1.<minor>` as `1`.
+After trimming, `v` must be `1` or `1.<minor>`, where the minor is `0` or an ASCII decimal number without a leading zero. This version writes `1` and reads every `1.<minor>` as `1`.
 
 **What a new minor may do.** Add only what older `1.x` readers can ignore: they must still accept the message, recover the same body and check it with the rules they know. A new algorithm, or a reader that refuses what earlier ones accepted, doesn't qualify. While sqs-codec is 0.x, its release notes explain such a change, rather than a new major version.
 
-**What a later reader may do.** Require a minimum minor, where `1` counts as `1.0`. It then accepts every minor from there to 2147483647, so don't write a larger one. This version requires none, and neither does the plan for 0.7.0.
+**What a later reader may do.** Require a minimum minor, where `1` counts as `1.0`. It then accepts every minor from there to 2147483647, so don't write a larger one. Before a consumer starts requiring one, every message that can still reach it must meet it, including those that come through a relay or a redrive. This version requires none, and neither does the plan for 0.7.0.
 
 **Before a `1.<minor>` message is sent,** by a writer, a relay or a redrive, every consumer that may receive it must accept it. 0.6.x does. 0.5.x refuses it.
 
@@ -114,7 +114,7 @@ Every message the codec refuses fails with a `CodecException`, usually one of th
 | --- | --- |
 | `UnsupportedCodecMetadataException` | `x-codec-meta` is malformed, has a repeated key or an unsupported version |
 | `UnsupportedAlgorithmException` | Unknown compression, encoding or checksum name |
-| `InvalidPayloadException` | The body doesn't decode, or isn't valid UTF-8 |
+| `InvalidPayloadException` | The payload encoding is invalid or the decoded bytes are invalid UTF-8 |
 | `CompressionException` | It doesn't decompress, or its length doesn't match `l` |
 | `DecompressedPayloadTooLargeException` | Refused by the [size limit](#size-limit). It extends `CompressionException`, so catch it first |
 | `ChecksumValidationException` | The checksum is missing or doesn't match, or there is one with `h=none` |
@@ -140,13 +140,13 @@ try {
 
 **On send, it isn't wrapped** (same version). `SqsClient` throws the codec's exception itself, and `SqsAsyncClient`'s future fails with it as the cause. Nothing reaches SQS.
 
-**Wrong settings fail when you set them:** a limit of zero with `IllegalArgumentException`, a level for Snappy or `NONE` with `UnsupportedAlgorithmException`.
+**Wrong settings fail when you set them.** A non-positive limit throws `IllegalArgumentException`, a null algorithm throws `NullPointerException`, and a level for Snappy or `NONE` throws `UnsupportedAlgorithmException`.
 
 **Not from the codec:** a send without a body can fail with `NullPointerException`. JVM errors such as `OutOfMemoryError` pass through.
 
 ## Upgrading from 0.5.x
 
-Producers and consumers can move to 0.6.x, or back, in any order, once the messages they read pass the checks below. Both versions write `v=1`.
+Producers and consumers can move to 0.6.x, or back, in any order, once the messages they read pass the checks below. Both versions write `v=1` on fresh sends, and relays preserve the incoming version.
 
 ### Before upgrading a consumer or a relay
 
@@ -166,8 +166,9 @@ Before the change, start sending an explicit `MessageDeduplicationId`, the same 
 
 ### What changes for producers
 
-- **Size:** a producer that compresses or encodes now refuses bodies over 16 MiB. If you need more, raise the limit on producers and consumers together.
-- **`l` is always written when compressing.** It counts toward SQS's message size, so a message that was already at the limit can go over. Check the per-entry results of batches too.
+- **Size:** a producer configured to compress or encode refuses an original body whose UTF-8 byte length exceeds its configured limit, which defaults to 16 MiB. If you need more, raise the limit on producers and consumers together.
+- **`l` is always written when compressing.** It counts toward SQS's message size, so a message that was already near the limit can go over.
+- **Zstd can compress to a different size** than in 0.5.x, even if you already wrote `l`. Check the final size of messages and batches near SQS's limit, and the per-entry results of batches.
 - **API:** 0.5.x's public method signatures are still there. `withIncludeRawPayloadLength(boolean)` and the three-argument `CodecMetadataAttributeHandler.forOutbound` are deprecated and ignore their flag. `forOutbound` also refuses any version but `1`. A compressor's `decompress(byte[])`, deprecated too, now stops at 16 MiB.
 - **Your own `Compressor`** must implement `decompress(byte[], int)` to compile. An already compiled one throws `AbstractMethodError` if that method is called; the interceptor never calls it.
 
@@ -180,9 +181,9 @@ Every message that can still reach it must be readable by 0.5.x. Count retained,
 
 ### Before 0.7.0
 
-0.7.0 will refuse a compressed message without a valid `l`, and can refuse a zstd frame whose window is larger than the consumer's limit needs. 0.6.x accepts the first and tries the second again in one step. Before upgrading any consumer:
+0.7.0 will require a usable `l` on compressed messages and drop the one-step retry for zstd frames that streaming refuses because of their window. Before upgrading any consumer:
 
-- **Stop writing them.** Upgrade 0.5.x clients that call `withIncludeRawPayloadLength(false)`, or remove the call. Upgrade 0.5.x clients that compress with zstd: at `MAXIMUM`, they can declare a 128 MiB window for a few bytes. Code of yours that writes metadata must include `l`, the body's length in UTF-8 bytes. Check zstd frames from other software.
+- **Stop writing them.** Upgrade 0.5.x clients that call `withIncludeRawPayloadLength(false)`, or remove the call. Upgrade 0.5.x clients that compress with zstd: at `MAXIMUM`, they can declare a 128 MiB window for a few bytes. Code of yours that writes metadata must include `l`, the length in UTF-8 bytes of the original body, before compressing. Check zstd frames from other software.
 - **Stop forwarding them.** A 0.6.x relay checks such a message and passes it on; it doesn't add `l`.
 - **Drain the ones that remain,** including delayed and in-flight messages, dead-letter queues and replays.
 

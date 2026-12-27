@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented in this file.
 
-## Unreleased
+## 0.6.3 - 2026-12-27
 
 ### Changed
 - Messages can now carry up to 100 message attributes, up from 10, matching

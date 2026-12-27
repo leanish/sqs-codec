@@ -23,7 +23,7 @@ SqsClient client = SqsClient.builder()
 | Setting | Default | Options |
 | --- | --- | --- |
 | `withCompressionAlgorithm` | `NONE` | `ZSTD`, `GZIP`, `SNAPPY` |
-| `withCompressionLevel` | the algorithm's own | `MINIMUM`, `LOW`, `MEDIUM`, `HIGH`, `MAXIMUM`, for zstd and gzip only, so set the algorithm first. `withoutCompressionLevel()` clears it: call it before switching to `SNAPPY` or `NONE` |
+| `withCompressionLevel` | the algorithm's own | `MINIMUM`, `LOW`, `MEDIUM`, `HIGH`, `MAXIMUM`, for zstd and gzip only, so set the algorithm first. `withoutCompressionLevel()`, or `null`, clears it: do it before switching to `SNAPPY` or `NONE`. It isn't in the metadata, because readers don't need it |
 | `withEncodingAlgorithm` | `NONE` | `BASE64`, or the experimental `ASCII85`. Compressed bytes always need one, so `NONE` becomes Base64 (URL-safe, unpadded) |
 | `withChecksumAlgorithm` | `MD5` | `SHA256`, `NONE` |
 | `withSkipCompressionWhenLarger` | `true` | `false` sends the compressed body even when it's no smaller |
@@ -51,12 +51,12 @@ A tiny compressed message can expand to gigabytes. `maxDecodedPayloadBytes` stop
 - **Keep every consumer's limit at least as large as its producers'.**
 - **It doesn't cover** bodies that are neither compressed nor encoded. Their size isn't checked.
 - **`DecompressedPayloadTooLargeException` doesn't tell you the real size.** Raising the limit may not be enough.
-- **On zstd-jni's 32-bit native builds, keep it at 1 GiB or less.** Over that, every zstd message fails, even a small one.
+- **On zstd-jni's 32-bit native builds, keep it at 1 GiB or less.** Over that, decoding any zstd message fails, even a small one. So does the check of an already encoded one on send.
 - **It isn't a memory limit.** Ten messages can decode to ten times as much, before buffers, `String` copies and concurrent receives.
 
 Two details about memory:
 
-- **Zstd** compresses in one pass, with a buffer about the size of the body, and can't take a body close to 2 GiB. On receive it accepts a frame's window up to the limit, rounded up to a power of two. Until 0.7.0, a frame with a larger window, which 0.5.x could write, is tried again in one step, into an array no larger than the limit.
+- **Zstd** compresses in one pass, with a buffer about the size of the body, and can't take a body close to 2 GiB. On receive it accepts a frame's window up to the limit, rounded up to a power of two. Until 0.7.0, a frame with a larger window, which 0.5.x could write, is tried again in one step, into an array no larger than the limit. It starts at 1 MiB, or at the limit if that's lower. While the body doesn't fit, it grows up to fourfold, never past the limit, and decodes again.
 - **Snappy** states its decoded length up front. A length over the limit is refused before the memory for the decoded body is reserved.
 
 ## Attributes
@@ -112,16 +112,17 @@ Every message the codec refuses fails with a `CodecException`, usually one of th
 
 | Exception | What went wrong |
 | --- | --- |
-| `UnsupportedCodecMetadataException` | `x-codec-meta` is malformed, has a repeated key or an unsupported version |
+| `UnsupportedCodecMetadataException` | `x-codec-meta` is malformed, lacks `v` or `e`, has a repeated key or an unsupported version, or says `none` to everything |
 | `UnsupportedAlgorithmException` | Unknown compression, encoding or checksum name |
 | `InvalidPayloadException` | The payload encoding is invalid or the decoded bytes are invalid UTF-8 |
 | `CompressionException` | It doesn't decompress, or its length doesn't match `l` |
 | `DecompressedPayloadTooLargeException` | Refused by the [size limit](#size-limit). It extends `CompressionException`, so catch it first |
-| `ChecksumValidationException` | The checksum is missing or doesn't match, or there is one with `h=none` |
+| `ChecksumValidationException` | The checksum is missing or doesn't match, or there is one with `h=none`. `detail()` gives the missing key, `s`, and is `null` in the other cases |
+| `UnavailableAlgorithmException` | The JVM doesn't offer the checksum's algorithm, on receive or on send |
 
 Too many attributes is a plain `CodecException`. Once the metadata is read and the body decoded, the checks run in this order: `l`, the checksum, then UTF-8.
 
-**On receive, the SDK wraps it** (checked with AWS SDK 2.57.13: by running it for `SqsClient`, and in its source for `SqsAsyncClient`). `SqsClient` throws an `SdkClientException`. With `SqsAsyncClient` the future fails, so `join()` throws a `CompletionException` and `get()` an `ExecutionException`. Look for the codec's exception among the causes:
+**On receive, the SDK wraps it** (checked by running it with AWS SDK 2.61.4 for `SqsClient`, and in the source of 2.57.13 for `SqsAsyncClient`). `SqsClient` throws an `SdkClientException`. With `SqsAsyncClient` the future fails, so `join()` throws a `CompletionException` and `get()` an `ExecutionException`. Look for the codec's exception among the causes:
 
 ```java
 try {
@@ -138,7 +139,7 @@ try {
 }
 ```
 
-**On send, it isn't wrapped** (same version). `SqsClient` throws the codec's exception itself, and `SqsAsyncClient`'s future fails with it as the cause. Nothing reaches SQS.
+**On send, it isn't wrapped** (checked with 2.57.13). `SqsClient` throws the codec's exception itself, and `SqsAsyncClient`'s future fails with it as the cause. Nothing reaches SQS.
 
 **Wrong settings fail when you set them.** A non-positive limit throws `IllegalArgumentException`, a null algorithm throws `NullPointerException`, and a level for Snappy or `NONE` throws `UnsupportedAlgorithmException`.
 
@@ -169,7 +170,7 @@ Before the change, start sending an explicit `MessageDeduplicationId`, the same 
 - **Size:** a producer configured to compress or encode refuses an original body whose UTF-8 byte length exceeds its configured limit, which defaults to 16 MiB. If you need more, raise the limit on producers and consumers together.
 - **`l` is always written when compressing.** It counts toward SQS's message size, so a message that was already near the limit can go over.
 - **Zstd can compress to a different size** than in 0.5.x, even if you already wrote `l`. Check the final size of messages and batches near SQS's limit, and the per-entry results of batches.
-- **API:** 0.5.x's public method signatures are still there. `withIncludeRawPayloadLength(boolean)` and the three-argument `CodecMetadataAttributeHandler.forOutbound` are deprecated and ignore their flag. `forOutbound` also refuses any version but `1`. A compressor's `decompress(byte[])`, deprecated too, now stops at 16 MiB.
+- **API:** 0.5.x's public method signatures are still there. `withIncludeRawPayloadLength(boolean)` and the three-argument `CodecMetadataAttributeHandler.forOutbound` are deprecated and ignore their flag. `forOutbound` also refuses any version but `1`. Every built-in compressor still declares `decompress(byte[])`, deprecated too, and it now stops at 16 MiB. So does the one your own compressor inherits, unless it overrides it.
 - **Your own `Compressor`** must implement `decompress(byte[], int)` to compile. An already compiled one throws `AbstractMethodError` if that method is called; the interceptor never calls it.
 
 ### Rolling a consumer back to 0.5.x
@@ -193,6 +194,6 @@ zstd can decode some frames with a large window in one pass, so not all of them 
 
 `./gradlew check` runs the tests (the integration tests need Docker), Checkstyle, Spotless and coverage. `./gradlew pitest` runs mutation testing without the `integration` tests, fails below 95 % and writes to `build/reports/pitest`. A pull request needs CI's `Build` and `PIT` to merge.
 
-The library targets Java 17 and is built with JDK 25. CI also has a run of the tests on JDK 17 and 21, which publishing requires, and the [leanish-development](https://github.com/leanish/leanish-development) supply-chain check.
+The library targets Java 17 and is built with JDK 25. Pull requests also get the [leanish-development](https://github.com/leanish/leanish-development) supply-chain check. The tests on JDK 17 and 21 are a separate workflow, `testing-legacy-jdk.yml`: publishing runs it, and you can run it by hand, but pull requests don't.
 
 **Publishing:** run `publishing-github.yml` by hand, from the `vX.Y.Z` tag for a release or from `main` for a SNAPSHOT. After the tests, it uses [java-conventions' publishing workflow](https://github.com/leanish/java-conventions/blob/main/docs/reference.md#plugin-project-ci-maintainers). To try a build locally, use `./gradlew publishToMavenLocal`; plain `publish` also targets GitHub Packages.

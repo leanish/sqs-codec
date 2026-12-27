@@ -723,6 +723,24 @@ class SqsCodecInterceptorTest {
     }
 
     @Test
+    void modifyRequest_alreadyPresentAttributes_attributeLimitNotExceededAtOneHundredTotal() {
+        byte[] payload = PAYLOAD.getBytes(StandardCharsets.UTF_8);
+        // Compressed, so encoding it again with the default interceptor would change its metadata.
+        Map<String, MessageAttributeValue> attributes = customAttributes(99);
+        attributes.putAll(codecAttributes(payload, CompressionAlgorithm.ZSTD, ChecksumAlgorithm.MD5));
+        SendMessageRequest request = SendMessageRequest.builder()
+                .messageBody(new String(new Codec(CompressionAlgorithm.ZSTD).encode(payload), StandardCharsets.UTF_8))
+                .messageAttributes(attributes)
+                .build();
+
+        SdkRequest modified = SqsCodecInterceptor.defaultInterceptor()
+                .modifyRequest(new ModifyRequestContext(request), new ExecutionAttributes());
+
+        assertThat(request.messageAttributes()).hasSize(100);
+        assertThat(modified).isEqualTo(request);
+    }
+
+    @Test
     void modifyRequest_alreadyPresentAttributes_attributeLimitExceeded() {
         SendMessageRequest request = SendMessageRequest.builder()
                 .messageBody(PAYLOAD)
@@ -734,6 +752,27 @@ class SqsCodecInterceptorTest {
                 .isInstanceOf(CodecException.class)
                 .hasMessageContaining("SQS supports at most 100 message attributes")
                 .hasMessageContaining("request has 101");
+    }
+
+    @Test
+    void modifyRequest_batch_alreadyPresentAttributes_attributeLimitNotExceededAtOneHundredTotal() {
+        byte[] payload = PAYLOAD.getBytes(StandardCharsets.UTF_8);
+        // Compressed, so encoding it again with the default interceptor would change its metadata.
+        Map<String, MessageAttributeValue> attributes = customAttributes(99);
+        attributes.putAll(codecAttributes(payload, CompressionAlgorithm.ZSTD, ChecksumAlgorithm.MD5));
+        SendMessageBatchRequest request = SendMessageBatchRequest.builder()
+                .entries(SendMessageBatchRequestEntry.builder()
+                        .id("pre-encoded")
+                        .messageBody(new String(new Codec(CompressionAlgorithm.ZSTD).encode(payload), StandardCharsets.UTF_8))
+                        .messageAttributes(attributes)
+                        .build())
+                .build();
+
+        SdkRequest modified = SqsCodecInterceptor.defaultInterceptor()
+                .modifyRequest(new ModifyRequestContext(request), new ExecutionAttributes());
+
+        assertThat(request.entries().get(0).messageAttributes()).hasSize(100);
+        assertThat(modified).isEqualTo(request);
     }
 
     @Test

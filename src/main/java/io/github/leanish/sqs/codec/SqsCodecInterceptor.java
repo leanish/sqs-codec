@@ -129,8 +129,8 @@ public class SqsCodecInterceptor implements ExecutionInterceptor {
      *
      * @param compressionLevel the level, or {@code null} for the algorithm's own
      * @return this interceptor if the setting is unchanged, otherwise a new interceptor with it and the same other settings
-     * @throws io.github.leanish.sqs.codec.algorithms.UnsupportedAlgorithmException when the configured compression
-     *         algorithm has no levels
+     * @throws io.github.leanish.sqs.codec.algorithms.UnsupportedAlgorithmException when the level isn't {@code null} and
+     *         the configured compression algorithm has no levels
      */
     public SqsCodecInterceptor withCompressionLevel(@Nullable CompressionLevel compressionLevel) {
         if (this.compressionLevel == compressionLevel) {
@@ -390,7 +390,7 @@ public class SqsCodecInterceptor implements ExecutionInterceptor {
                 .build();
     }
 
-    /** The one check of an encoded message, so that a relay refuses exactly what a receiver would. */
+    /** The one check of an encoded message, shared by relays and receivers so that the two can't drift apart. */
     private byte[] decodeAndValidate(String messageBody, CodecMetadataAttributeHandler metadata) {
         CodecConfiguration configuration = metadata.configuration();
         byte[] payloadBytes = decodePayloadIfNeeded(messageBody, metadata);

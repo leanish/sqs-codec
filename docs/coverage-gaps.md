@@ -32,13 +32,13 @@ against 0.6.3.
   [China](https://www.amazonaws.cn/en/new/2026/amazon-sqs-supports-up-to-100-message-attributes/) Regions. An endpoint
   with a lower limit can now receive a request the previous codec would have rejected locally. In a batch, that endpoint
   may reject the oversized entry while accepting other entries.
-- **Test gaps:**
+- **Test gaps.** Fixed on `main` after 0.6.3 (#259):
   - No test forwards an already encoded message with exactly 100 attributes. It goes through the same validator as the
     tested sends.
   - The test on the documented versions compares them with the CHANGELOG, not with the build's version.
   - With AWS SDK 2.61.4, the sync integration tests find the codec exception in the receive failure's cause chain. They
     leave the exact outer exception type unverified.
-- **Texts in the reference to correct:**
+- **Texts in the reference to correct.** Fixed on `main` after 0.6.3 (#259):
   - The 32-bit zstd limit affects decoding, including the check of an already encoded message on send. It doesn't affect
     every zstd message.
   - The 16 MiB cap of `decompress(byte[])` applies to the default implementation and the built-in compressors, not to a

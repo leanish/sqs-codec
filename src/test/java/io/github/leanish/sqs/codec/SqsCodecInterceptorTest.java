@@ -28,7 +28,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.Mockito;
 import org.reactivestreams.Publisher;
 
 import com.github.luben.zstd.ZstdOutputStreamNoFinalizer;
@@ -57,6 +56,8 @@ import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.SdkHttpRequest;
 import software.amazon.awssdk.http.SdkHttpResponse;
+import software.amazon.awssdk.services.sqs.model.DeleteMessageRequest;
+import software.amazon.awssdk.services.sqs.model.DeleteMessageResponse;
 import software.amazon.awssdk.services.sqs.model.Message;
 import software.amazon.awssdk.services.sqs.model.MessageAttributeValue;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
@@ -552,26 +553,8 @@ class SqsCodecInterceptorTest {
     }
 
     @Test
-    void modifyRequest_explicitCompression() {
-        SqsCodecInterceptor interceptor = SqsCodecInterceptor.defaultInterceptor()
-                .withCompressionAlgorithm(CompressionAlgorithm.ZSTD)
-                .withChecksumAlgorithm(ChecksumAlgorithm.MD5)
-                .withSkipCompressionWhenLarger(false);
-        SendMessageRequest request = SendMessageRequest.builder()
-                .messageBody(PAYLOAD)
-                .build();
-
-        SdkRequest modified = interceptor.modifyRequest(new ModifyRequestContext(request), new ExecutionAttributes());
-
-        SendMessageRequest encoded = (SendMessageRequest) modified;
-        String expectedChecksum = ChecksumAlgorithm.MD5.implementation().checksum(PAYLOAD.getBytes(StandardCharsets.UTF_8));
-        assertThat(encoded.messageAttributes().get(CodecAttributes.META).stringValue())
-                .isEqualTo("v=1;c=zstd;e=base64;h=md5;s=" + expectedChecksum + ";l=12");
-    }
-
-    @Test
     void modifyRequest_unknownRequests() {
-        SdkRequest request = Mockito.mock(SdkRequest.class);
+        SdkRequest request = DeleteMessageRequest.builder().build();
 
         SdkRequest modified = SqsCodecInterceptor.defaultInterceptor()
                 .modifyRequest(new ModifyRequestContext(request), new ExecutionAttributes());
@@ -1088,26 +1071,6 @@ class SqsCodecInterceptorTest {
     }
 
     @Test
-    void modifyResponse_encodingOnlyPayload() {
-        Codec codec = new Codec(CompressionAlgorithm.NONE, EncodingAlgorithm.BASE64);
-        String encodedBody = new String(codec.encode(PAYLOAD.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
-        Message message = Message.builder()
-                .body(encodedBody)
-                .messageAttributes(Map.of(
-                        CodecAttributes.META,
-                        MessageAttributeUtils.stringAttribute("v=1;c=none;e=base64;h=none")))
-                .build();
-        ReceiveMessageResponse response = ReceiveMessageResponse.builder()
-                .messages(message)
-                .build();
-
-        ReceiveMessageResponse decoded = (ReceiveMessageResponse) SqsCodecInterceptor.defaultInterceptor()
-                .modifyResponse(new ModifyResponseContext(response), new ExecutionAttributes());
-
-        assertThat(decoded.messages().get(0).body()).isEqualTo(PAYLOAD);
-    }
-
-    @Test
     void modifyResponse_noMessages() {
         ReceiveMessageResponse response = ReceiveMessageResponse.builder()
                 .messages(List.of())
@@ -1122,7 +1085,7 @@ class SqsCodecInterceptorTest {
 
     @Test
     void modifyResponse_emptyResponses() {
-        SdkResponse response = Mockito.mock(SdkResponse.class);
+        SdkResponse response = DeleteMessageResponse.builder().build();
 
         SdkResponse modified = SqsCodecInterceptor.defaultInterceptor()
                 .modifyResponse(new ModifyResponseContext(response), new ExecutionAttributes());

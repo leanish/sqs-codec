@@ -14,8 +14,8 @@ val targetJavaVersion = 17
 val defaultTestRuntimeJavaVersion = 25
 
 dependencies {
-    compileOnly(platform("software.amazon.awssdk:bom:2.61.4"))
-    testImplementation(platform("software.amazon.awssdk:bom:2.61.4"))
+    compileOnly(platform("software.amazon.awssdk:bom:2.61.6"))
+    testImplementation(platform("software.amazon.awssdk:bom:2.61.6"))
     testImplementation(platform("org.mockito:mockito-bom:5.25.0"))
     mockitoAgent(platform("org.mockito:mockito-bom:5.25.0"))
     testImplementation(platform("org.testcontainers:testcontainers-bom:2.0.5"))
@@ -23,8 +23,8 @@ dependencies {
     // Consumers provide AWS SDK versions; keep it compileOnly to avoid forcing a version.
     compileOnly("software.amazon.awssdk:sqs")
 
-    implementation("com.github.luben:zstd-jni:1.6.0-2")
-    implementation("org.xerial.snappy:snappy-java:1.1.10.12")
+    implementation("com.github.luben:zstd-jni:1.6.0-3")
+    implementation("org.xerial.snappy:snappy-java:1.1.10.13")
 
     testImplementation("software.amazon.awssdk:sqs")
 

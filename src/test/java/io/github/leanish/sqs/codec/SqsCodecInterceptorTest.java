@@ -1893,6 +1893,55 @@ class SqsCodecInterceptorTest {
         assertThat(decoded.messages().get(0).body()).isEqualTo(payload);
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("messagesWrittenByTheReleased063")
+    void modifyResponse_readsMessagesWrittenByTheReleased063(String scenario, String metadata, String body, String expected) {
+        ReceiveMessageResponse decoded = (ReceiveMessageResponse) SqsCodecInterceptor.defaultInterceptor()
+                .modifyResponse(new ModifyResponseContext(receivedWith(body, metadata)), new ExecutionAttributes());
+
+        assertThat(decoded.messages().get(0).body()).isEqualTo(expected);
+    }
+
+    /**
+     * Messages like the ones waiting in queues, recorded from the 0.6.3 published in GitHub Packages. Never regenerate
+     * them with the current code: a change to both writing and reading would then pass unnoticed.
+     */
+    private static Stream<Arguments> messagesWrittenByTheReleased063() {
+        String text = "{\"city\":\"Jyväskylä 🦊\",\"tags\":[\"a\",\"b\"]}\n".repeat(10);
+        return Stream.of(
+                Arguments.of("checksum only", "v=1;c=none;e=none;h=md5;s=RmDXld_zM3beDrUeiuCdcw", text, text),
+                Arguments.of("base64", "v=1;c=none;e=base64;h=md5;s=6rqg3-3VzYZdAxb2FyYgGQ", "4KC-4KC_IQ", "\u083e\u083f!"),
+                Arguments.of(
+                        "gzip with SHA-256",
+                        "v=1;c=gzip;e=base64;h=sha256;s=A23JMR0s_wf_g2tXtr3p1Dd-yuH8RzMD8a9W8KDbiSw;l=450",
+                        "H4sIAAAAAAAA_6tWSs4sqVSyUvKqLDu8pDi7MufwEoUP85d1KekolSSmFytZRSslAtlJSrG1XNWjigefYgDXgrr1wgEAAA",
+                        text),
+                Arguments.of(
+                        "snappy",
+                        "v=1;c=snappy;e=base64;h=md5;s=RmDXld_zM3beDrUeiuCdcw;l=450",
+                        "wgOweyJjaXR5IjoiSnl2w6Rza3lsw6Qg8J-miiIsInRhZ3MiOlsiYSIsImIiXX0K_i0A_i0A_i0A_i0A_i0A_i0AUi0A",
+                        text),
+                Arguments.of(
+                        "zstd",
+                        "v=1;c=zstd;e=base64;h=md5;s=RmDXld_zM3beDrUeiuCdcw;l=450",
+                        "KLUv_WDCALUBANQCeyJjaXR5IjoiSnl2w6Rza3lsw6Qg8J-miiIsInRhZ3MiOlsiYSIsImIiXX0KAQCVhKoqAw",
+                        text),
+                Arguments.of(
+                        "zstd MAXIMUM",
+                        "v=1;c=zstd;e=base64;h=md5;s=RmDXld_zM3beDrUeiuCdcw;l=450",
+                        "KLUv_WDCAL0BAOQCeyJjaXR5IjoiSnl2w6Rza3lsw6Qg8J-miiIsInRhZ3MiOlsiYSIsImIiXX0KewEAjoSqKgM",
+                        text));
+    }
+
+    @Test
+    void modifyRequest_writesUrlSafeUnpaddedBase64() {
+        SendMessageRequest sent = sent(
+                SqsCodecInterceptor.defaultInterceptor().withEncodingAlgorithm(EncodingAlgorithm.BASE64),
+                "\u083e\u083f!");
+
+        assertThat(sent.messageBody()).isEqualTo("4KC-4KC_IQ");
+    }
+
     @ParameterizedTest
     @MethodSource("writeCases")
     void modifyRequest_writesTheRawLengthExactlyWhenCompressed(SqsCodecInterceptor configured, String expectedKeys) {

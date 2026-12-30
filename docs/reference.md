@@ -56,7 +56,7 @@ A tiny compressed message can expand to gigabytes. `maxDecodedPayloadBytes` stop
 
 Two details about memory:
 
-- **Zstd** compresses in one pass, with a buffer about the size of the body, and can't take a body close to 2 GiB. On receive it accepts a frame's window up to the limit, rounded up to a power of two. A larger one is [refused](#upgrading-to-070), even if the body would fit.
+- **Zstd** compresses in one pass, with a buffer about the size of the body, and can't take a body close to 2 GiB. On receive it accepts a frame's window up to the limit, rounded up to a power of two. A larger one is usually [refused](#upgrading-to-070), even if the body would fit.
 - **Snappy** states its decoded length up front. A length over the limit is refused before the memory for the decoded body is reserved.
 
 ## Attributes
@@ -161,11 +161,11 @@ One refused message fails the whole receive, or a relay's send. So before upgrad
 
 **Can't do it yet?** Stay on 0.6.x. Raising the limit to 128 MiB also reads those of 0.5.x, but then any message can expand to that size.
 
-zstd can decode some of these frames without needing the window, so not all of them fail. Treat them all as if they would.
+A frame that also declares its decoded size may still be read, because zstd can then decode it without that memory. Those of 0.5.x don't declare it, except an empty one. Don't count on it.
 
 ## Upgrading from 0.5.x
 
-Going to 0.7.0? [Its checks](#upgrading-to-070) apply too, and only 0.6.x can read what they drop.
+Going to 0.7.0? [Its checks](#upgrading-to-070) apply too: drain with 0.5.x or 0.6.x what 0.7.0 refuses.
 
 Producers and consumers can move to 0.6.x, or back, in any order, once the messages they read pass the checks below. Both versions write `v=1` on fresh sends, and relays preserve the incoming version.
 

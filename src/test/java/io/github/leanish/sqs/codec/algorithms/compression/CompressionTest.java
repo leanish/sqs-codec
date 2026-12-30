@@ -339,8 +339,8 @@ class CompressionTest {
         assertThat(new ZstdCompressor().decompress(forged, 128 * MIB)).isEmpty();
         assertThatThrownBy(() -> new ZstdCompressor().decompress(forged, 64 * MIB))
                 .isInstanceOf(DecompressedPayloadTooLargeException.class)
-                .hasMessage("Payload with zstd asks for more memory (its window) than the 67108864-byte limit allows. "
-                        + "The interceptor's limit is set with withMaxDecodedPayloadBytes")
+                .hasMessage("The zstd frame's window exceeds what the 67108864-byte decoded-payload limit allows. "
+                        + "For the interceptor, set the limit with withMaxDecodedPayloadBytes")
                 .hasCauseInstanceOf(ZstdIOException.class);
     }
 

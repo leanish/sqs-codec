@@ -149,7 +149,7 @@ try {
 
 ## Upgrading to 0.7.0
 
-0.7.0 refuses zstd messages whose frame asks for a larger window (the memory to decode it) than `maxDecodedPayloadBytes` allows, however small their body is. 0.6.x tried them again in another way. **What 0.6.x and later write is never affected,** as long as the reader's limit is at least the writer's. These can be:
+When zstd's streaming decoder refuses a frame because its window (the history it needs to decode) exceeds what `maxDecodedPayloadBytes` allows, 0.7.0 reports that refusal, however small the body is. 0.6.x retried with a one-step decoder. **This doesn't affect zstd frames written by sqs-codec 0.6.x or 0.7.0** when the reader's limit admits the original body and its native build supports that limit. It can affect those of:
 
 - **0.5.x with zstd.** At the default 16 MiB limit, only its `MAXIMUM` level: it can ask for 128 MiB for a few bytes. At lower limits, other levels too.
 - **Other software** that writes zstd with a large window.
@@ -157,11 +157,11 @@ try {
 One refused message fails the whole receive, or a relay's send. So before upgrading any consumer or relay:
 
 1. **Stop writing them:** upgrade the 0.5.x producers that compress with zstd, and check the frames that other software writes.
-2. **Drain the ones that remain** with 0.6.x, including delayed and in-flight messages, dead-letter queues and replays. A 0.6.x relay forwards them as they came, so it doesn't convert them.
+2. **Drain the ones that remain** with the version that reads them today, including delayed and in-flight messages, dead-letter queues and replays. A 0.6.x relay forwards them as they came, so it doesn't convert them.
 
 **Can't do it yet?** Stay on 0.6.x. Raising the limit to 128 MiB also reads those of 0.5.x, but then any message can expand to that size.
 
-A frame that also declares its decoded size may still be read, because zstd can then decode it without that memory. Those of 0.5.x don't declare it, except an empty one. Don't count on it.
+A frame that also declares its decoded size may still be read, because zstd can then decode it straight into the output. Those of 0.5.x don't declare it, except an empty one. Don't count on it.
 
 ## Upgrading from 0.5.x
 

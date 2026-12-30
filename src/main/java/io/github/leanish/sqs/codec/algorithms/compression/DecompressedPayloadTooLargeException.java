@@ -34,7 +34,7 @@ public class DecompressedPayloadTooLargeException extends CompressionException {
     }
 
     /**
-     * The payload declares a larger decompression window than {@code maxLength} allows. Its decoded size can still be
+     * The decoder refused a frame because its window exceeds what {@code maxLength} allows. Its decoded size can still be
      * under the limit: a streaming writer can declare a large window for a few bytes.
      *
      * @param algorithm the compression algorithm's id
@@ -44,8 +44,9 @@ public class DecompressedPayloadTooLargeException extends CompressionException {
      */
     static DecompressedPayloadTooLargeException windowOverLimit(String algorithm, int maxLength, Throwable cause) {
         DecompressedPayloadTooLargeException exception = new DecompressedPayloadTooLargeException(
-                "Payload with " + algorithm + " asks for more memory (its window) than the " + maxLength
-                        + "-byte limit allows. The interceptor's limit is set with withMaxDecodedPayloadBytes");
+                "The " + algorithm + " frame's window exceeds what the " + maxLength
+                        + "-byte decoded-payload limit allows. For the interceptor, set the limit with "
+                        + "withMaxDecodedPayloadBytes");
         exception.initCause(cause);
         return exception;
     }

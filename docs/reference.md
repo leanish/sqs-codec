@@ -82,7 +82,7 @@ If compression, encoding and checksum are all `none`, there is no attribute. Met
 - Pairs are `key=value`, separated by `;`, in any order. Keys and algorithm names ignore case, and spaces around keys and values are trimmed.
 - A repeated key is refused. An unknown key is ignored.
 - Compare checksums in their unpadded form: padding isn't removed for you.
-- Always write `l` when you compress: the length of the original body, not of the compressed or encoded one. In 0.6.x, a trimmed `l` that `Integer.parseInt` reads as non-negative must match the decoded length, and a missing or unusable `l` is treated as absent. [0.7.0 will refuse those](#before-070).
+- Always write `l` when you compress: the length of the original body, not of the compressed or encoded one. In 0.6.x, a trimmed `l` that `Integer.parseInt` reads as non-negative must match the decoded length, and a missing or unusable `l` is treated as absent.
 
 **Attribute limit:** SQS allows 100 message attributes [in its commercial and GovCloud (US) Regions](https://aws.amazon.com/about-aws/whats-new/2026/12/amazon-sqs-100-message-attributes/), and `x-codec-meta` counts as one. A message with too many fails before it's sent, and its whole batch with it. Producers and relays on 0.6.2 or earlier refuse more than 10, SQS's previous limit, so keep to 10 on any path that still uses them or may roll back to them. Receiving has no such check.
 
@@ -119,6 +119,8 @@ Every message the codec refuses fails with a `CodecException`, usually one of th
 | `DecompressedPayloadTooLargeException` | Refused by the [size limit](#size-limit). It extends `CompressionException`, so catch it first |
 | `ChecksumValidationException` | The checksum is missing or doesn't match, or there is one with `h=none`. `detail()` gives the missing key, `s`, and is `null` in the other cases |
 | `UnavailableAlgorithmException` | The JVM doesn't offer the checksum's algorithm, on receive or on send |
+
+**Exception messages can repeat the sender's text,** line breaks included and as long as the metadata itself. Limit and escape them if you log them and don't trust every sender.
 
 Too many attributes is a plain `CodecException`. Once the metadata is read and the body decoded, the checks run in this order: `l`, the checksum, then UTF-8.
 
@@ -182,10 +184,10 @@ Every message that can still reach it must be readable by 0.5.x. Count retained,
 
 ### Before 0.7.0
 
-0.7.0 will require a usable `l` on compressed messages and drop the one-step retry for zstd frames that streaming refuses because of their window. Before upgrading any consumer:
+0.7.0 will drop the one-step retry for zstd frames that streaming refuses because of their window. A missing or unusable `l` will still be accepted, although 0.6.0 to 0.6.3 announced otherwise. Before upgrading any consumer or relay:
 
-- **Stop writing them.** Upgrade 0.5.x clients that call `withIncludeRawPayloadLength(false)`, or remove the call. Upgrade 0.5.x clients that compress with zstd: at `MAXIMUM`, they can declare a 128 MiB window for a few bytes. Code of yours that writes metadata must include `l`, the length in UTF-8 bytes of the original body, before compressing. Check zstd frames from other software.
-- **Stop forwarding them.** A 0.6.x relay checks such a message and passes it on; it doesn't add `l`.
+- **Stop writing them.** Upgrade 0.5.x clients that compress with zstd: at `MAXIMUM`, they can declare a 128 MiB window for a few bytes. Check zstd frames from other software.
+- **Stop forwarding them.** A 0.6.x relay checks such a message and passes it on as it came.
 - **Drain the ones that remain,** including delayed and in-flight messages, dead-letter queues and replays.
 
 zstd can decode some frames with a large window in one pass, so not all of them will fail. Treat them all as if they would.

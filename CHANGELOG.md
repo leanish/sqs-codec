@@ -6,14 +6,15 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 - **Correction to what 0.7.0 will refuse:** it will keep accepting compressed messages with a missing or unusable `l`,
-  which 0.6.0 announced it would refuse. It will only drop the one-step retry for zstd frames with a large window, as
+  which 0.6.0 announced it would refuse. It will drop the one-step retry for zstd frames with a large window, as
   0.5.x could write (see the reference's "Before 0.7.0").
 - Upgraded `com.github.luben:zstd-jni` from `1.6.0-2` to `1.6.0-3`, and `software.amazon.awssdk:bom` (compile-only and
   tests) from `2.61.4` to `2.61.6`.
 - Upgraded `org.xerial.snappy:snappy-java` from `1.1.10.12` to `1.1.10.13`. It fixes three advisories in classes this
   library doesn't use. If its native library can't load, it can now fall back to a Java implementation: the format is the
-  same, but the compressed bytes may differ. On a FIFO queue with content-based deduplication, a retry whose body differs
-  can be delivered twice, unless both sends carry the same `MessageDeduplicationId`.
+  same, but the compressed bytes may differ. On a FIFO queue with content-based deduplication, a send and its retry
+  within the five-minute deduplication interval can both be delivered if their bodies differ, unless both carry the
+  same explicit `MessageDeduplicationId`.
 - The published Javadoc now documents all of the interceptor's settings.
 
 ## 0.6.3 - 2026-12-27

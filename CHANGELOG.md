@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented in this file.
 
-## Unreleased
+## 0.6.4 - 2026-12-31
 
 ### Changed
 - **Correction to what 0.7.0 will refuse:** it will keep accepting compressed messages with a missing or unusable `l`,

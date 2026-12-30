@@ -26,7 +26,7 @@ It works the same with `SqsAsyncClient`. That last setting also turns off the SD
 
 ```kotlin
 dependencies {
-    implementation("io.github.leanish:sqs-codec:0.6.3")
+    implementation("io.github.leanish:sqs-codec:0.6.4")
 }
 ```
 

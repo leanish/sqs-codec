@@ -20,7 +20,6 @@ import java.util.zip.Deflater;
 import java.util.zip.ZipException;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -262,7 +261,7 @@ class CompressionTest {
 
     @Test
     void decompress_zstdStillVerifiesItsChecksumAtTheExactLimit() throws IOException {
-        // As long as the window a streamed frame declares at the default level, so it isn't decoded in one step.
+        // As long as the window a streamed frame declares at the default level, so the limit admits it.
         byte[] payload = TestPayloadBytes.mixed(2 * MIB);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZstdOutputStreamNoFinalizer zstd = new ZstdOutputStreamNoFinalizer(bytes)) {
@@ -302,8 +301,7 @@ class CompressionTest {
         byte[] compressed = compressor.compress(payload);
 
         assertThat(Zstd.getFrameContentSize(compressed)).isEqualTo(payload.length);
-        // The window the frame declares is within what a limit of exactly its length admits, so streaming decodes it
-        // and the legacy one-step retry, to be removed in 0.7.0, isn't needed.
+        // A limit of exactly the payload's length must admit the window the frame declares.
         assertThat(declaredWindowSize(compressed)).isLessThanOrEqualTo(payload.length);
         assertThat(compressor.decompress(compressed, payload.length)).isEqualTo(payload);
     }
@@ -334,67 +332,16 @@ class CompressionTest {
     }
 
     @Test
-    void decompress_zstdDecodesAFrameWhoseWindowExceedsTheLimitInOneStep() {
+    void decompress_zstdRefusesAWindowOverTheLimitWhateverItDecodesTo() {
         // A frame header declaring a 128 MiB window (log 27) and no content size, then an empty last raw block.
         byte[] forged = {0x28, (byte) 0xb5, 0x2f, (byte) 0xfd, 0x00, (byte) 0x88, 0x01, 0x00, 0x00};
 
         assertThat(new ZstdCompressor().decompress(forged, 128 * MIB)).isEmpty();
-        assertThat(new ZstdCompressor().decompress(forged, MIB)).isEmpty();
-    }
-
-    @Test
-    void decompress_zstdReadsA05xMaximumLevelFrameAtExactlyItsLength_andRefusesOneByteLess() throws IOException {
-        byte[] payload = TestPayloadBytes.mixed(100_000);
-        byte[] streamed = streamedZstd(payload, Zstd.maxCompressionLevel());
-
-        // Streamed, so no content size, and the level's 128 MiB window: decoded in one step.
-        assertThat(Zstd.getFrameContentSize(streamed)).isEqualTo(-1);
-        assertThat(new ZstdCompressor().decompress(streamed, payload.length)).isEqualTo(payload);
-        assertThatThrownBy(() -> new ZstdCompressor().decompress(streamed, payload.length - 1))
+        assertThatThrownBy(() -> new ZstdCompressor().decompress(forged, 64 * MIB))
                 .isInstanceOf(DecompressedPayloadTooLargeException.class)
-                .hasMessage(oneStepOutputTooSmall(payload.length - 1));
-    }
-
-    @Test
-    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
-    void decompress_zstdOneStepGrowsPastItsFirstBuffer() throws IOException {
-        // Over the one-step decoder's first 1 MiB buffer, so it has to grow (and decode again) to fit.
-        byte[] payload = TestPayloadBytes.mixed(3 * MIB);
-        byte[] streamed = streamedZstd(payload, Zstd.maxCompressionLevel());
-
-        assertThat(new ZstdCompressor().decompress(streamed, 4 * MIB)).isEqualTo(payload);
-    }
-
-    @Test
-    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
-    void decompress_zstdOneStepRefusesOutputThatOutgrowsTheLimitAfterGrowing() throws IOException {
-        // 5 MiB doesn't fit the first 1 MiB buffer, nor the 4 MiB limit it then grows to.
-        byte[] streamed = streamedZstd(TestPayloadBytes.mixed(5 * MIB), Zstd.maxCompressionLevel());
-
-        assertThatThrownBy(() -> new ZstdCompressor().decompress(streamed, 4 * MIB))
-                .isInstanceOf(DecompressedPayloadTooLargeException.class)
-                .hasMessage(oneStepOutputTooSmall(4 * MIB));
-    }
-
-    @Test
-    void decompress_zstdOneStepReadsASmallLegacyFrameUnderALargeLimit() throws IOException {
-        // A 64 MiB limit admits a 64 MiB window, under the frame's 128 MiB, so it's read in one step from a small buffer.
-        byte[] payload = TestPayloadBytes.mixed(10_000);
-
-        assertThat(new ZstdCompressor().decompress(streamedZstd(payload, Zstd.maxCompressionLevel()), 64 * MIB))
-                .isEqualTo(payload);
-    }
-
-    @Test
-    void oneStepBuffer_growsFourfoldUpToAnAllocatableCeiling() {
-        int ceiling = ZstdCompressor.oneStepCeiling(Integer.MAX_VALUE);
-
-        assertThat(ceiling).isEqualTo(Integer.MAX_VALUE - 64);
-        assertThat(ZstdCompressor.oneStepCeiling(16 * MIB)).isEqualTo(16 * MIB);
-        assertThat(ZstdCompressor.nextCapacity(MIB, 16 * MIB)).isEqualTo(4 * MIB);
-        assertThat(ZstdCompressor.nextCapacity(8 * MIB, 16 * MIB)).isEqualTo(16 * MIB);
-        // From 1 GiB, four times as much would overflow an int: it stops at the ceiling instead.
-        assertThat(ZstdCompressor.nextCapacity(1024 * MIB, ceiling)).isEqualTo(ceiling);
+                .hasMessage("Payload with zstd asks for more memory (its window) than the 67108864-byte limit allows. "
+                        + "The interceptor's limit is set with withMaxDecodedPayloadBytes")
+                .hasCauseInstanceOf(ZstdIOException.class);
     }
 
     @Test
@@ -407,57 +354,6 @@ class CompressionTest {
                 .isInstanceOf(CompressionException.class)
                 .isNotInstanceOf(DecompressedPayloadTooLargeException.class)
                 .hasMessage("Failed to decompress payload with snappy");
-    }
-
-    @Test
-    @Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
-    void decompress_zstdOneStepStopsABombAtTheLimit() throws IOException {
-        byte[] bomb = streamedZstd(new byte[64 * MIB], Zstd.maxCompressionLevel());
-
-        assertThat(bomb.length).isLessThan(MIB / 4);
-        assertThatThrownBy(() -> new ZstdCompressor().decompress(bomb, MIB))
-                .isInstanceOf(DecompressedPayloadTooLargeException.class)
-                .hasMessage(oneStepOutputTooSmall(MIB));
-    }
-
-    @Test
-    void decompress_zstdOneStepCountsAnOrdinaryFrameBeforeAStreamedOne() throws IOException {
-        ZstdCompressor compressor = new ZstdCompressor();
-        byte[] first = TestPayloadBytes.mixed(50_000);
-        byte[] second = TestPayloadBytes.mixed(70_000);
-        // Streaming decodes the first frame, then meets the second's 128 MiB window: the whole payload is decoded again.
-        byte[] concatenated = concat(compressor.compress(first), streamedZstd(second, Zstd.maxCompressionLevel()));
-        int total = first.length + second.length;
-
-        assertThat(compressor.decompress(concatenated, total)).isEqualTo(concat(first, second));
-        assertThatThrownBy(() -> compressor.decompress(concatenated, total - 1))
-                .isInstanceOf(DecompressedPayloadTooLargeException.class)
-                .hasMessage(oneStepOutputTooSmall(total - 1));
-        byte[] truncated = Arrays.copyOf(concatenated, concatenated.length - 3);
-        assertThatThrownBy(() -> compressor.decompress(truncated, total))
-                .isInstanceOf(CompressionException.class)
-                .isNotInstanceOf(DecompressedPayloadTooLargeException.class)
-                .hasMessage("Failed to decompress payload with zstd");
-    }
-
-    @Test
-    void decompress_zstdOneStepRefusesAnInvalidWindowUnderTheLargestLimit() {
-        // A window (log 32) over what Integer.MAX_VALUE admits sends it to the one-step decoder, where zstd refuses the
-        // header itself: a decode failure, not a size refusal. (This doesn't measure what the decoder allocates.)
-        byte[] forged = {0x28, (byte) 0xb5, 0x2f, (byte) 0xfd, 0x00, (byte) 0xb0, 0x01, 0x00, 0x00};
-
-        assertThatThrownBy(() -> new ZstdCompressor().decompress(forged, Integer.MAX_VALUE))
-                .isInstanceOf(CompressionException.class)
-                .isNotInstanceOf(DecompressedPayloadTooLargeException.class)
-                .hasMessage("Failed to decompress payload with zstd");
-    }
-
-    @Test
-    @SuppressWarnings("deprecation") // exercises the overload kept for 0.5.x callers
-    void decompress_withoutALimitReadsA05xMaximumLevelFrame() throws IOException {
-        byte[] payload = TestPayloadBytes.mixed(100_000);
-
-        assertThat(new ZstdCompressor().decompress(streamedZstd(payload, Zstd.maxCompressionLevel()))).isEqualTo(payload);
     }
 
     @ParameterizedTest
@@ -503,20 +399,6 @@ class CompressionTest {
 
     private static Stream<Compressor> streamingCompressors() {
         return Stream.of(new GzipCompressor(), new ZstdCompressor());
-    }
-
-    /** A zstd frame as 0.5.x wrote it: streamed, so it declares its level's window and no content size. */
-    private static byte[] streamedZstd(byte[] payload, int level) throws IOException {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (ZstdOutputStreamNoFinalizer zstd = new ZstdOutputStreamNoFinalizer(bytes, level)) {
-            zstd.write(payload);
-        }
-        return bytes.toByteArray();
-    }
-
-    /** The refusal when zstd's one-step retry reports its largest permitted output too small, unlike a measured overrun. */
-    private static String oneStepOutputTooSmall(int ceiling) {
-        return "zstd's one-step decoder reported its largest permitted output buffer (" + ceiling + " bytes) too small";
     }
 
     private static byte[] concat(byte[] first, byte[] second) {

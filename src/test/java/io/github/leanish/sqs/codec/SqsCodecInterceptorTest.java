@@ -1554,11 +1554,11 @@ class SqsCodecInterceptorTest {
         String body = Base64PayloadCodec.instance().encodeToString(
                 compressionAlgorithm.implementation().compress(new byte[8 * 1024 * 1024]));
         // The raw length is the sender's claim, so it doesn't bound the decompression: the configured limit does. (The
-        // zstd frame holds 8 MiB of content with a 2 MiB window, over the 1 MiB window a 1 MiB limit admits, so it's
-        // decoded in one step, bounded the same way, and refused when its largest permitted output is too small.)
+        // zstd frame has a 2 MiB window, over what a 1 MiB limit admits, so it's refused before decoding.)
         ReceiveMessageResponse response = receivedWith(body, "v=1;c=" + compressionAlgorithm.id() + ";e=base64;h=none;l=" + 8 * 1024 * 1024);
         String expectedMessage = compressionAlgorithm == CompressionAlgorithm.ZSTD
-                ? "zstd's one-step decoder reported its largest permitted output buffer (1048576 bytes) too small"
+                ? "Payload with zstd asks for more memory (its window) than the 1048576-byte limit allows. "
+                        + "The interceptor's limit is set with withMaxDecodedPayloadBytes"
                 : "Decompressed payload with gzip exceeds 1048576 bytes";
 
         assertThatThrownBy(() -> SqsCodecInterceptor.defaultInterceptor()
@@ -1697,15 +1697,25 @@ class SqsCodecInterceptorTest {
     }
 
     @Test
-    void modifyResponse_readsA05xMaximumLevelFrameAtTheDefaultLimit() {
-        // The maximum level streams with a 128 MiB window, over what the default 16 MiB limit needs, even for a few
-        // bytes: such a frame is decoded in one step, which allocates no separate window buffer.
-        int length = PAYLOAD.getBytes(StandardCharsets.UTF_8).length;
-        ReceiveMessageResponse response = receivedWith(streamedZstdBody(PAYLOAD, 22), "v=1;c=zstd;e=base64;h=none;l=" + length);
+    void streamedMaximumLevelFrameIsRefusedAtTheDefaultLimitOnReceiveAndOnSend() {
+        // The maximum level streams with a 128 MiB window, even for a few bytes.
+        String body = streamedZstdBody(PAYLOAD, 22);
+        String metadata = "v=1;c=zstd;e=base64;h=none";
+        ReceiveMessageResponse response = receivedWith(body, metadata);
+        SendMessageRequest preEncoded = SendMessageRequest.builder()
+                .messageBody(body)
+                .messageAttributes(Map.of(CodecAttributes.META, MessageAttributeUtils.stringAttribute(metadata)))
+                .build();
+        SqsCodecInterceptor interceptor = SqsCodecInterceptor.defaultInterceptor();
 
-        ReceiveMessageResponse decoded = (ReceiveMessageResponse) SqsCodecInterceptor.defaultInterceptor()
+        assertThatThrownBy(() -> interceptor.modifyResponse(new ModifyResponseContext(response), new ExecutionAttributes()))
+                .isInstanceOf(DecompressedPayloadTooLargeException.class)
+                .hasMessageContaining("withMaxDecodedPayloadBytes");
+        assertThatThrownBy(() -> interceptor.modifyRequest(new ModifyRequestContext(preEncoded), new ExecutionAttributes()))
+                .isInstanceOf(DecompressedPayloadTooLargeException.class);
+        ReceiveMessageResponse decoded = (ReceiveMessageResponse) interceptor
+                .withMaxDecodedPayloadBytes(128 * 1024 * 1024)
                 .modifyResponse(new ModifyResponseContext(response), new ExecutionAttributes());
-
         assertThat(decoded.messages().get(0).body()).isEqualTo(PAYLOAD);
     }
 
@@ -2029,7 +2039,7 @@ class SqsCodecInterceptorTest {
                 .isSameAs(preEncoded);
     }
 
-    /** A zstd frame as 0.5.x wrote it: streamed, so it declares its level's window and no content size. */
+    /** A zstd frame from a writer that streams, as 0.5.x and other software do: it declares its level's window and no content size. */
     private static String streamedZstdBody(String payload, int level) {
         try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             try (ZstdOutputStreamNoFinalizer zstd = new ZstdOutputStreamNoFinalizer(output, level)) {

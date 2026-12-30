@@ -10,8 +10,6 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.Objects;
 
-import org.jspecify.annotations.Nullable;
-
 import com.github.luben.zstd.Zstd;
 import com.github.luben.zstd.ZstdDecompressCtx;
 import com.github.luben.zstd.ZstdException;
@@ -34,10 +32,10 @@ public class ZstdCompressor implements Compressor {
     // HotSpot refuses array lengths close to Integer.MAX_VALUE even with heap to spare (from 2^31 - 32 bytes up, with
     // -XX:ObjectAlignmentInBytes=256), so this stays clear of them.
     private static final int MAX_ARRAY_LENGTH = Integer.MAX_VALUE - 64;
-    private final @Nullable CompressionLevel compressionLevel;
+    private final CompressionLevel compressionLevel;
 
     public ZstdCompressor() {
-        this.compressionLevel = null;
+        this(CompressionLevel.MEDIUM);
     }
 
     public ZstdCompressor(CompressionLevel compressionLevel) {
@@ -53,7 +51,7 @@ public class ZstdCompressor implements Compressor {
     @Override
     public byte[] compress(byte[] payload) {
         try {
-            return Zstd.compress(payload, compressionLevel == null ? Zstd.defaultCompressionLevel() : zstdLevel(compressionLevel));
+            return Zstd.compress(payload, zstdLevel(compressionLevel));
         } catch (RuntimeException e) {
             throw CompressionException.compress(ALGORITHM, e);
         }

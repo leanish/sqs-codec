@@ -75,8 +75,8 @@ public class CodecMetadataAttributeHandler {
 
     /**
      * {@link #forOutbound(CodecConfiguration, byte[])}, kept so code built against 0.5.x keeps working:
-     * {@code includeRawPayloadLength} is ignored, and {@code l} is always written when compressed, which 0.7.0 will
-     * require. In 0.5.x, {@code false} omitted it.
+     * {@code includeRawPayloadLength} is ignored, and {@code l} is always written when compressed. In 0.5.x,
+     * {@code false} omitted it.
      *
      * @param configuration the codec configuration the payload is sent with
      * @param payloadBytes the raw payload, before compression and encoding
@@ -270,7 +270,7 @@ public class CodecMetadataAttributeHandler {
     }
 
     private static void validateMetadataEntry(String metadataValue, String key, String value) {
-        if (key.isEmpty() || hasBlankRequiredValue(key, value)) {
+        if (key.isEmpty() || (value.isEmpty() && requiresValue(key))) {
             throw UnsupportedCodecMetadataException.malformed(metadataValue);
         }
     }
@@ -299,21 +299,12 @@ public class CodecMetadataAttributeHandler {
                 configuration.checksumAlgorithm());
     }
 
-    private static boolean hasBlankRequiredValue(String key, String value) {
-        return isKnownKey(key)
-                && value.isEmpty()
-                && !CodecAttributes.META_CHECKSUM_VALUE_KEY.equals(key)
-                && !CodecAttributes.META_RAW_LENGTH_KEY.equals(key);
-    }
-
-    private static boolean isKnownKey(String key) {
+    private static boolean requiresValue(String key) {
         return switch (key) {
             case CodecAttributes.META_VERSION_KEY,
                     CodecAttributes.META_COMPRESSION_KEY,
                     CodecAttributes.META_ENCODING_KEY,
-                    CodecAttributes.META_CHECKSUM_ALGORITHM_KEY,
-                    CodecAttributes.META_CHECKSUM_VALUE_KEY,
-                    CodecAttributes.META_RAW_LENGTH_KEY -> true;
+                    CodecAttributes.META_CHECKSUM_ALGORITHM_KEY -> true;
             default -> false;
         };
     }

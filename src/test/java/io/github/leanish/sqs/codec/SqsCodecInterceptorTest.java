@@ -1882,6 +1882,22 @@ class SqsCodecInterceptorTest {
     }
 
     @Test
+    void modifyRequest_preEncodedChecksumMismatchOutranksInvalidUtf8() {
+        String otherChecksum = ChecksumAlgorithm.MD5.implementation().checksum(new byte[] {0});
+        SendMessageRequest preEncoded = SendMessageRequest.builder()
+                .messageBody(Base64PayloadCodec.instance().encodeToString(new byte[] {(byte) 0xff}))
+                .messageAttributes(Map.of(
+                        CodecAttributes.META,
+                        MessageAttributeUtils.stringAttribute("v=1;c=none;e=base64;h=md5;s=" + otherChecksum)))
+                .build();
+
+        assertThatThrownBy(() -> SqsCodecInterceptor.defaultInterceptor()
+                .modifyRequest(new ModifyRequestContext(preEncoded), new ExecutionAttributes()))
+                .isInstanceOf(ChecksumValidationException.class)
+                .hasMessage("Payload checksum mismatch");
+    }
+
+    @Test
     void modifyResponse_streamedFrameDecodesMultibyteText() {
         String payload = "{\"name\":\"Jyväskylä 🦊\"}";
         String checksum = ChecksumAlgorithm.MD5.implementation().checksum(payload.getBytes(StandardCharsets.UTF_8));

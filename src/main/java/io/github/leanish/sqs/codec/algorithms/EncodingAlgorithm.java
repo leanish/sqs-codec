@@ -54,9 +54,6 @@ public enum EncodingAlgorithm {
     }
 
     public static EncodingAlgorithm fromId(String value) {
-        if (value.isBlank()) {
-            throw UnsupportedAlgorithmException.encoding(value);
-        }
         EncodingAlgorithm encoding = BY_ID.get(value.toLowerCase(Locale.ROOT));
         if (encoding == null) {
             throw UnsupportedAlgorithmException.encoding(value);

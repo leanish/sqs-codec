@@ -11,6 +11,6 @@ package io.github.leanish.sqs.codec.algorithms.checksum;
 public class Sha256Digestor extends MessageDigestDigestor {
 
     public Sha256Digestor() {
-        super("SHA-256", "SHA-256 digest is not available");
+        super("SHA-256");
     }
 }

@@ -32,7 +32,6 @@ import io.github.leanish.sqs.codec.algorithms.encoding.InvalidPayloadException;
 import io.github.leanish.sqs.codec.attributes.ChecksumValidationException;
 import io.github.leanish.sqs.codec.attributes.CodecAttributes;
 import io.github.leanish.sqs.codec.attributes.CodecMetadataAttributeHandler;
-import lombok.With;
 import software.amazon.awssdk.core.SdkRequest;
 import software.amazon.awssdk.core.SdkResponse;
 import software.amazon.awssdk.core.interceptor.Context;
@@ -53,7 +52,6 @@ import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
  * <p>When compression is enabled and encoding is left at {@link EncodingAlgorithm#NONE}, the
  * interceptor uses URL-safe Base64 as the effective payload encoding.
  */
-@With
 public class SqsCodecInterceptor implements ExecutionInterceptor {
 
     private static final int MAX_SQS_MESSAGE_ATTRIBUTES = 100;
@@ -105,11 +103,114 @@ public class SqsCodecInterceptor implements ExecutionInterceptor {
     }
 
     /**
+     * Sets the compression for fresh sends. The default is {@link CompressionAlgorithm#NONE}.
+     *
+     * @param compressionAlgorithm the algorithm
+     * @return this interceptor if the setting is unchanged, otherwise a new interceptor with it and the same other settings
+     * @throws io.github.leanish.sqs.codec.algorithms.UnsupportedAlgorithmException when a compression level is set and
+     *         this algorithm has none; call {@link #withoutCompressionLevel()} first
+     */
+    public SqsCodecInterceptor withCompressionAlgorithm(CompressionAlgorithm compressionAlgorithm) {
+        if (this.compressionAlgorithm == compressionAlgorithm) {
+            return this;
+        }
+        return new SqsCodecInterceptor(
+                compressionAlgorithm,
+                compressionLevel,
+                encodingAlgorithm,
+                checksumAlgorithm,
+                skipCompressionWhenLarger,
+                maxDecodedPayloadBytes);
+    }
+
+    /**
+     * Sets how hard fresh sends compress. Set the algorithm first: only zstd and gzip have levels. The default is the
+     * algorithm's own level.
+     *
+     * @param compressionLevel the level, or {@code null} for the algorithm's own
+     * @return this interceptor if the setting is unchanged, otherwise a new interceptor with it and the same other settings
+     * @throws io.github.leanish.sqs.codec.algorithms.UnsupportedAlgorithmException when the level isn't {@code null} and
+     *         the configured compression algorithm has no levels
+     */
+    public SqsCodecInterceptor withCompressionLevel(@Nullable CompressionLevel compressionLevel) {
+        if (this.compressionLevel == compressionLevel) {
+            return this;
+        }
+        return new SqsCodecInterceptor(
+                compressionAlgorithm,
+                compressionLevel,
+                encodingAlgorithm,
+                checksumAlgorithm,
+                skipCompressionWhenLarger,
+                maxDecodedPayloadBytes);
+    }
+
+    /**
      * Clears any configured compression level so the selected compression algorithm uses its
      * built-in default again.
      */
     public SqsCodecInterceptor withoutCompressionLevel() {
         return withCompressionLevel(null);
+    }
+
+    /**
+     * Sets how fresh sends turn bytes into text. The default is {@link EncodingAlgorithm#NONE}, which becomes URL-safe
+     * Base64 when compressing, because compressed bytes always need an encoding.
+     *
+     * @param encodingAlgorithm the encoding
+     * @return this interceptor if the setting is unchanged, otherwise a new interceptor with it and the same other settings
+     */
+    public SqsCodecInterceptor withEncodingAlgorithm(EncodingAlgorithm encodingAlgorithm) {
+        if (this.encodingAlgorithm == encodingAlgorithm) {
+            return this;
+        }
+        return new SqsCodecInterceptor(
+                compressionAlgorithm,
+                compressionLevel,
+                encodingAlgorithm,
+                checksumAlgorithm,
+                skipCompressionWhenLarger,
+                maxDecodedPayloadBytes);
+    }
+
+    /**
+     * Sets the checksum that fresh sends add, of the original body. The default is {@link ChecksumAlgorithm#MD5}.
+     * Receiving uses the one each message names.
+     *
+     * @param checksumAlgorithm the checksum
+     * @return this interceptor if the setting is unchanged, otherwise a new interceptor with it and the same other settings
+     */
+    public SqsCodecInterceptor withChecksumAlgorithm(ChecksumAlgorithm checksumAlgorithm) {
+        if (this.checksumAlgorithm == checksumAlgorithm) {
+            return this;
+        }
+        return new SqsCodecInterceptor(
+                compressionAlgorithm,
+                compressionLevel,
+                encodingAlgorithm,
+                checksumAlgorithm,
+                skipCompressionWhenLarger,
+                maxDecodedPayloadBytes);
+    }
+
+    /**
+     * Sets whether a fresh send keeps the original body when compressing and encoding it doesn't make it smaller. The
+     * default is {@code true}.
+     *
+     * @param skipCompressionWhenLarger {@code false} to send the compressed body anyway
+     * @return this interceptor if the setting is unchanged, otherwise a new interceptor with it and the same other settings
+     */
+    public SqsCodecInterceptor withSkipCompressionWhenLarger(boolean skipCompressionWhenLarger) {
+        if (this.skipCompressionWhenLarger == skipCompressionWhenLarger) {
+            return this;
+        }
+        return new SqsCodecInterceptor(
+                compressionAlgorithm,
+                compressionLevel,
+                encodingAlgorithm,
+                checksumAlgorithm,
+                skipCompressionWhenLarger,
+                maxDecodedPayloadBytes);
     }
 
     /**
@@ -123,7 +224,6 @@ public class SqsCodecInterceptor implements ExecutionInterceptor {
      *         settings
      * @throws IllegalArgumentException when {@code maxDecodedPayloadBytes} isn't positive
      */
-    // Written out, rather than generated by @With, only so the published Javadoc documents it; same behavior.
     public SqsCodecInterceptor withMaxDecodedPayloadBytes(int maxDecodedPayloadBytes) {
         if (this.maxDecodedPayloadBytes == maxDecodedPayloadBytes) {
             return this;
@@ -138,8 +238,8 @@ public class SqsCodecInterceptor implements ExecutionInterceptor {
     }
 
     /**
-     * Has no effect: fresh sends that compress always write the raw payload length ({@code l}), which 0.7.0 will
-     * require. Kept so code built against 0.5.x keeps working; in 0.5.x, {@code false} omitted {@code l}.
+     * Has no effect: fresh sends that compress always write the raw payload length ({@code l}). Kept so code built
+     * against 0.5.x keeps working; in 0.5.x, {@code false} omitted {@code l}.
      *
      * @param includeRawPayloadLength ignored
      * @return this interceptor, unchanged
@@ -242,16 +342,8 @@ public class SqsCodecInterceptor implements ExecutionInterceptor {
     }
 
     private void validateOutboundPreEncodedPayload(String messageBody, Map<String, MessageAttributeValue> attributes) {
-        CodecMetadataAttributeHandler metadata = CodecMetadataAttributeHandler.fromAttributes(attributes);
-        CodecConfiguration configuration = metadata.configuration();
-        byte[] payloadBytes = decodePayloadIfNeeded(messageBody, metadata);
-        if (shouldValidateChecksum(configuration)) {
-            validateChecksum(configuration, requiredChecksumValue(metadata), payloadBytes);
-        }
-        if (shouldDecode(configuration)) {
-            // Refused here because a receiver would refuse it and fail its whole receive.
-            requireUtf8(payloadBytes);
-        }
+        // Refused here because a receiver would refuse it and fail its whole receive.
+        decodeAndValidate(messageBody, CodecMetadataAttributeHandler.fromAttributes(attributes));
     }
 
     private ReceiveMessageRequest ensureCodecAttributesRequested(ReceiveMessageRequest request) {
@@ -288,22 +380,27 @@ public class SqsCodecInterceptor implements ExecutionInterceptor {
         }
 
         CodecMetadataAttributeHandler metadata = CodecMetadataAttributeHandler.fromAttributes(attributes);
-        CodecConfiguration configuration = metadata.configuration();
-        boolean shouldDecode = shouldDecode(configuration);
-        boolean shouldValidateChecksum = shouldValidateChecksum(configuration);
-
-        byte[] payloadBytes = decodePayloadIfNeeded(message.body(), metadata);
-        if (shouldValidateChecksum) {
-            validateChecksum(configuration, requiredChecksumValue(metadata), payloadBytes);
-        }
-        if (!shouldDecode) {
+        byte[] payloadBytes = decodeAndValidate(message.body(), metadata);
+        if (!shouldDecode(metadata.configuration())) {
             return message;
         }
 
-        requireUtf8(payloadBytes);
         return message.toBuilder()
                 .body(new String(payloadBytes, StandardCharsets.UTF_8))
                 .build();
+    }
+
+    /** The one check of an encoded message, shared by relays and receivers so that the two can't drift apart. */
+    private byte[] decodeAndValidate(String messageBody, CodecMetadataAttributeHandler metadata) {
+        CodecConfiguration configuration = metadata.configuration();
+        byte[] payloadBytes = decodePayloadIfNeeded(messageBody, metadata);
+        if (shouldValidateChecksum(configuration)) {
+            validateChecksum(configuration, requiredChecksumValue(metadata), payloadBytes);
+        }
+        if (shouldDecode(configuration)) {
+            requireUtf8(payloadBytes);
+        }
+        return payloadBytes;
     }
 
     /**

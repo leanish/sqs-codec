@@ -12,8 +12,6 @@ import java.util.Objects;
 import java.util.zip.Deflater;
 import java.util.zip.GZIPOutputStream;
 
-import org.jspecify.annotations.Nullable;
-
 import com.google.errorprone.annotations.Immutable;
 
 import io.github.leanish.sqs.codec.algorithms.CompressionLevel;
@@ -25,10 +23,10 @@ import io.github.leanish.sqs.codec.algorithms.CompressionLevel;
 public class GzipCompressor implements Compressor {
 
     private static final String ALGORITHM = "gzip";
-    private final @Nullable CompressionLevel compressionLevel;
+    private final CompressionLevel compressionLevel;
 
     public GzipCompressor() {
-        this.compressionLevel = null;
+        this(CompressionLevel.MEDIUM);
     }
 
     public GzipCompressor(CompressionLevel compressionLevel) {
@@ -38,9 +36,8 @@ public class GzipCompressor implements Compressor {
     @Override
     public byte[] compress(byte[] payload) {
         try (ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
-            try (OutputStream compressedStream = compressionLevel == null
-                    ? new GZIPOutputStream(outputStream)
-                    : new ConfigurableGzipOutputStream(outputStream, deflaterLevel(compressionLevel))) {
+            try (OutputStream compressedStream =
+                    new ConfigurableGzipOutputStream(outputStream, deflaterLevel(compressionLevel))) {
                 compressedStream.write(payload);
             }
             return outputStream.toByteArray();

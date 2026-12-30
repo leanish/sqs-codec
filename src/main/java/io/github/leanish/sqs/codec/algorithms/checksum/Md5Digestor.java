@@ -11,6 +11,6 @@ package io.github.leanish.sqs.codec.algorithms.checksum;
 public class Md5Digestor extends MessageDigestDigestor {
 
     public Md5Digestor() {
-        super("MD5", "MD5 digest is not available");
+        super("MD5");
     }
 }

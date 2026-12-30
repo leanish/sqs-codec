@@ -96,9 +96,6 @@ public enum CompressionAlgorithm {
     }
 
     public static CompressionAlgorithm fromId(String value) {
-        if (value.isBlank()) {
-            throw UnsupportedAlgorithmException.compression(value);
-        }
         CompressionAlgorithm compression = BY_ID.get(value.toLowerCase(Locale.ROOT));
         if (compression == null) {
             throw UnsupportedAlgorithmException.compression(value);

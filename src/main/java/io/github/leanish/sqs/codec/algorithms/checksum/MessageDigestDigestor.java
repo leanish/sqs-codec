@@ -19,11 +19,9 @@ import io.github.leanish.sqs.codec.algorithms.encoding.Base64PayloadCodec;
 class MessageDigestDigestor implements Digestor {
 
     private final String algorithm;
-    private final String unavailableMessage;
 
-    MessageDigestDigestor(String algorithm, String unavailableMessage) {
+    MessageDigestDigestor(String algorithm) {
         this.algorithm = algorithm;
-        this.unavailableMessage = unavailableMessage;
     }
 
     @Override
@@ -35,7 +33,7 @@ class MessageDigestDigestor implements Digestor {
         try {
             return MessageDigest.getInstance(algorithm);
         } catch (NoSuchAlgorithmException e) {
-            throw new UnavailableAlgorithmException(unavailableMessage, e);
+            throw new UnavailableAlgorithmException(algorithm + " digest is not available", e);
         }
     }
 }

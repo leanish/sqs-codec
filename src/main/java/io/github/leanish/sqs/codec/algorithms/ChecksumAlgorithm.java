@@ -48,9 +48,6 @@ public enum ChecksumAlgorithm {
     }
 
     public static ChecksumAlgorithm fromId(String value) {
-        if (value.isBlank()) {
-            throw UnsupportedAlgorithmException.checksum(value);
-        }
         ChecksumAlgorithm algorithm = BY_ID.get(value.toLowerCase(Locale.ROOT));
         if (algorithm == null) {
             throw UnsupportedAlgorithmException.checksum(value);

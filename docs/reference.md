@@ -156,10 +156,10 @@ When zstd's streaming decoder refuses a frame because its window (the history it
 
 One refused message fails the whole receive, or a relay's send. So before upgrading any consumer or relay:
 
-1. **Stop writing them:** upgrade the 0.5.x producers that compress with zstd, and check the frames that other software writes.
+1. **Stop writing frames that 0.7.0 refuses.** Upgrade affected 0.5.x producers. For other writers, test their frames with 0.7.0 using the limit and native build you plan to deploy. Change the writer if those frames are refused.
 2. **Drain the ones that remain** with the version that reads them today, including delayed and in-flight messages, dead-letter queues and replays. A 0.6.x relay forwards them as they came, so it doesn't convert them.
 
-**Can't do it yet?** Stay on 0.6.x. Raising the decoded-payload limit to 128 MiB also lets 0.7.0 read these legacy frames. It lets any encoded or compressed body decode to that size. For each of these legacy frames being decoded, zstd reserves about 128 MiB of virtual memory outside the Java heap, even if the body is only a few bytes. How much becomes resident depends on the pages touched and the operating system. Allow for concurrent decodes when sizing the process.
+**Can't do it yet?** Stay on 0.6.x.
 
 A frame that also declares its decoded size may still be read, because zstd can then decode it straight into the output. Those of 0.5.x don't declare it, except an empty one. Don't count on it.
 

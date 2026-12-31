@@ -8,12 +8,15 @@ All notable changes to this project are documented in this file.
 reference's [Upgrading to 0.7.0](docs/reference.md#upgrading-to-070).
 
 ### Removed
-- The one-step retry for zstd frames whose window exceeds what `maxDecodedPayloadBytes` allows, which 0.6.x kept for
-  messages from 0.5.x. They now usually fail with `DecompressedPayloadTooLargeException`, however small their body is.
-  At the default limit, of the frames sqs-codec wrote, only those of 0.5.x at `MAXIMUM` are affected. What 0.6.x and
-  0.7.0 write is still read when the reader's limit admits the original body.
+- Removed the one-step retry for zstd frames that the streaming decoder refuses because their window exceeds what
+  `maxDecodedPayloadBytes` allows. Those refusals now throw `DecompressedPayloadTooLargeException`, even if the decoded
+  body would fit. At the default 16 MiB limit, the only sqs-codec output this can affect is zstd written by 0.5.x at
+  `MAXIMUM`. Frames from other writers can also be affected. The retry removal does not affect zstd written by sqs-codec
+  0.6.x or 0.7.0 when the reader's limit admits the original body and its native build supports that limit.
 
 ### Changed
+- Fresh compressed sends still write `l`. Readers still accept a missing or unusable `l` and check a usable value against
+  the decoded length.
 - `DecompressedPayloadTooLargeException` now says when the reason is the frame's window, and names the setting
   `withMaxDecodedPayloadBytes`.
 - ASCII85 encoding writes into its output directly instead of creating an array for every four bytes. The encoded text

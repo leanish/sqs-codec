@@ -6,13 +6,75 @@ from real runs, including the checks after publishing. Known limitations are in 
 Reviewers, by role:
 - **Haiku:** Claude Haiku sub-agents, read-only, each checking one area: claims, a checklist, or gaps.
 - **Sol:** Codex reviews. Sol A reviews correctness, Sol B scope, and Sol C claims and docs, each in its own thread.
-- **Astra:** a Codex model that challenged the earlier reviews on 0.6.0's rc.5 and rc.6, 0.6.2's rc.1 and 0.6.4's rc.1.
+- **Astra:** a Codex model that challenged the earlier reviews on 0.6.0's rc.5 and rc.6, 0.6.2's rc.1, 0.6.4's
+  rc.1 and 0.7.0's rc.1.
 
 Claude Opus implemented the changes and settled the findings with the reviewers. It sent the Haiku findings it
 dismissed to Sol to confirm.
 
 The usage table covers the logged Haiku, Sol and Astra reviews. Codex input is mostly cached thread context, so its
 uncached share is given too. No prices are applied.
+
+## 0.7.0 - 2026-12-31
+
+One candidate, `v0.7.0-rc.1` at `d6de1e9`, compared with the deployed `v0.6.4`; the release is `v0.7.0` at `45520f2`. It
+drops the one-step retry for zstd frames whose window the streaming decoder refuses. ASCII85 encoding allocates less
+(#267).
+No public signature or message format changed. The full change was reviewed four times before the candidate was cut. Each
+of the first three rounds found one blocker, fixed in #269, #270 and #271. The release PR (#272) changed only the version,
+the CHANGELOG heading and the two documented versions.
+
+### What each reviewer added
+
+- **Haiku** reviewed claims, a checklist and possible gaps in each round. The round 2
+  review recorded the misleading window diagnostic as a minor finding, and round 3 rated it a blocker. A standalone probe
+  later verified that a frame declaring its size can still be read.
+- **Sol** reviewed everything from `v0.6.4` in a new thread each round, before seeing Haiku's findings:
+  - Round 1: the upgrade guide suggested raising the limit to 128 MiB without saying what that costs in memory.
+  - Round 2: the same suggestion isn't enough for other software's frames, which can have larger windows. The guide now
+    says to stay on 0.6.x instead.
+  - Round 3: the new exception message pointed to the limit's setting even when no limit can admit the window.
+  - Round 4: no blocker.
+- **Astra** continued round 4's thread: no blocker. It read the zstd-jni versions that 0.5.x used and confirmed that
+  0.5.x's non-empty frames don't declare their size.
+
+### Rough cost per model
+
+| Reviewer | Calls | Input tokens | Of which uncached | Output tokens |
+| --- | --- | --- | --- | --- |
+| Sol, four rounds | 4 reviews, 6 follow-ups | 9.33M | 0.55M | 51K |
+| Astra, round 4 | 1 review | 1.33M | 0.15M | 6K |
+| Sol, before the rounds | 2 calls on #267 | 1.34M | 0.16M | 4K |
+
+The twelve Haiku reviews used 602K tokens, input and output together.
+
+### Real runs
+
+- **rc.1**
+  - `./gradlew clean build pitest publishToMavenLocal` on JDK 25 passed: 464 tests, none skipped, including the 9
+    LocalStack integration tests. PIT detected 290 of 293 mutations, one of them by timing out.
+  - `test` with the JDK 17 and JDK 21 properties: 464 tests each, none skipped or failed.
+  - A consumer called the interceptor directly with 40 synthetic messages. The candidate's 40 are identical byte for byte
+    to the published 0.6.4's, and each version read the other's.
+  - Through LocalStack queues, 0.5.1, 0.6.4 and the candidate each sent 14 messages, one per setting. The candidate read
+    all of them except 0.5.1's zstd `MAXIMUM`, which it refused as documented. 0.6.4 read all of 0.5.1's and the
+    candidate's.
+  - The same consumer's over-limit send and receive, and a receive with a damaged body, were refused. It could send 100
+    attributes in total, but not 101, and received 100.
+  - On `main`, Build, PIT, CodeQL, the dependency graph and `supply-chain` passed.
+- **Before the candidate:** a frame with a 128 MiB window that declares its size was read at a 5-byte limit, and the same
+  frame without its size was refused at 5 bytes and 16 MiB, and read at 128 MiB.
+- **The release itself:**
+  - #272's `clean check` passed locally with the same 464 tests, and all its CI checks passed.
+  - On the merge commit, Build, PIT, CodeQL, the dependency graph and `supply-chain` passed.
+  - The publish from `v0.7.0` (Actions run 52907600111) passed its JDK 25 build and its JDK 17 and 21 tests, then staged
+    and uploaded the publication.
+  - The consumer resolved 0.7.0 from GitHub Packages. The 40 messages it wrote are identical to the candidate's and to
+    0.6.4's, 0.6.4 read them, and 0.7.0 read 0.6.4's on JDK 17. The queue test, the refusals and the attribute limit gave
+    the same results as rc.1's.
+  - The published 0.7.0 POM differs from the published 0.6.4 POM only in the project version.
+- **Not exercised:** live AWS, FIFO delivery, a batch near SQS's size limit, async receive end to end, and the release with
+  an older AWS SDK.
 
 ## 0.6.4 - 2026-12-31
 

@@ -124,7 +124,7 @@ Every message the codec refuses fails with a `CodecException`, usually one of th
 
 Too many attributes is a plain `CodecException`. Once the metadata is read and the body decoded, the checks run in this order: `l`, the checksum, then UTF-8.
 
-**On receive, the SDK wraps it** (checked by running it with AWS SDK 2.61.4 for `SqsClient`, and in the source of 2.57.13 for `SqsAsyncClient`). `SqsClient` throws an `SdkClientException`. With `SqsAsyncClient` the future fails, so `join()` throws a `CompletionException` and `get()` an `ExecutionException`. Look for the codec's exception among the causes:
+**On receive, the SDK wraps it** (checked by running it with AWS SDK 2.61.6 for `SqsClient`, and in the source of 2.57.13 for `SqsAsyncClient`). `SqsClient` throws an `SdkClientException`. With `SqsAsyncClient` the future fails, so `join()` throws a `CompletionException` and `get()` an `ExecutionException`. Look for the codec's exception among the causes:
 
 ```java
 try {

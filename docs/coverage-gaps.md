@@ -3,6 +3,16 @@
 Limitations and evidence gaps that remained when each release shipped, with their impact. Planned fixes are noted where
 agreed.
 
+## 0.6.4
+
+Reviewed: the full change from `v0.6.3` to `v0.6.4-rc.1`. `docs/validation.md` lists the reviews and real runs. 0.6.4 is
+rc.1 with only release metadata changed. The older entries weren't re-checked one by one against 0.6.4.
+
+- **snappy-java's Java fallback was only tried by forcing it** with its own property, on a machine where the native library
+  loads. A real failure to load, and its effect on FIFO deduplication, weren't tried.
+- **The rc.1 `supply-chain` scan on `main` passed, but it can't see everything.** It skipped repository advisories for 19
+  Maven packages because it found no GitHub source repository for them. The 19 did not include zstd-jni or snappy-java.
+
 ## 0.6.3
 
 Reviewed: the full change from `v0.6.2` to `v0.6.3-rc.4`, through three reviewed candidates. `docs/validation.md` lists the
@@ -17,8 +27,8 @@ against 0.6.3.
   A lookup of reviewed advisories that fails or is inconclusive doesn't qualify for the warning. The check is still not
   required to merge, and publishing doesn't depend on it.
 - The full scans of rc.4 and the v0.6.3 merge commit both passed with the same 13 repository-only advisory warnings.
-  - Nine are for Netty, which the AWS SDK brings to the tests' runtime classpath (#225 to #229). The published POM and
-    Gradle module don't include it.
+  - Nine are for Netty, which the AWS SDK brings to the tests' runtime classpath (#225, #226, #228 and #229). The
+    published POM and Gradle module don't include it.
   - Three are for snappy-java (#249):
     [GHSA-38mq-6x86-f2qc](https://github.com/xerial/snappy-java/security/advisories/GHSA-38mq-6x86-f2qc),
     [GHSA-pj67-9mg6-22fw](https://github.com/xerial/snappy-java/security/advisories/GHSA-pj67-9mg6-22fw) and

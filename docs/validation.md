@@ -6,13 +6,69 @@ from real runs, including the checks after publishing. Known limitations are in 
 Reviewers, by role:
 - **Haiku:** Claude Haiku sub-agents, read-only, each checking one area: claims, a checklist, or gaps.
 - **Sol:** Codex reviews. Sol A reviews correctness, Sol B scope, and Sol C claims and docs, each in its own thread.
-- **Astra:** a Codex model that challenged the earlier reviews on 0.6.0's rc.5 and rc.6, and on 0.6.2's rc.1.
+- **Astra:** a Codex model that challenged the earlier reviews on 0.6.0's rc.5 and rc.6, 0.6.2's rc.1 and 0.6.4's rc.1.
 
 Claude Opus implemented the changes and settled the findings with the reviewers. It sent the Haiku findings it
 dismissed to Sol to confirm.
 
 The usage table covers the logged Haiku, Sol and Astra reviews. Codex input is mostly cached thread context, so its
 uncached share is given too. No prices are applied.
+
+## 0.6.4 - 2026-12-31
+
+One candidate, `v0.6.4-rc.1` at `0a50950`, compared with the deployed `v0.6.3`; the release is `v0.6.4` at `f5afe46`. No
+public signature or message format changed. It upgrades zstd-jni, snappy-java and the AWS SDK (#261), checks encoded messages
+in one place and documents every setting (#263), tests against messages that the published 0.6.3 wrote (#262), and
+corrects what 0.7.0 will refuse (#264). The release PR (#265) changed only the version, the CHANGELOG heading and the two
+documented versions.
+
+### What each reviewer added
+
+- **Haiku** reviewed the candidate's claims, a checklist and possible gaps. It raised no blocker. Its doubts about default
+  compression levels, duplicate ids and removed tests were settled against the code, and Sol confirmed them. It found that
+  0.6.3's gaps cited one issue too many for its Netty warnings.
+- **Sol** reviewed everything from `v0.6.3` in a new thread, before seeing Haiku's findings: no blocker. It asked for the
+  reference to name the AWS SDK version of the newest receive check.
+- **Astra** continued Sol's thread: no blocker. It closed Sol's open question on the new `supply-chain` version by reading
+  what changed in it, withdrew Sol's finding on the README, and pointed out that snappy's Java fallback hadn't been run.
+  It then was, below.
+
+### Rough cost per model
+
+| Reviewer | Calls | Input tokens | Of which uncached | Output tokens |
+| --- | --- | --- | --- | --- |
+| Sol, rc.1 | 1 review, 1 follow-up | 2.61M | 0.12M | 11K |
+| Astra, rc.1 | 1 review | 1.63M | 0.14M | 4K |
+| Sol, before rc.1 | 3 calls on the plan and #262 to #264 | 2.32M | 0.08M | 9K |
+
+The three Haiku reviews of the candidate used 168K tokens, input and output together.
+
+### Real runs
+
+- **rc.1**
+  - `./gradlew clean build pitest publishToMavenLocal` on JDK 25 passed: 472 tests, none skipped, including the 9
+    LocalStack integration tests. PIT detected 294 of 297 mutations: 292 killed and 2 timed out.
+  - `test` with the JDK 17 and JDK 21 properties: 472 tests each, none skipped or failed. The first JDK 21 run couldn't
+    connect to Testcontainers' cleanup container, so its integration tests didn't start; the full rerun passed.
+  - A consumer called the interceptor directly with the 40 synthetic messages used for 0.6.3. The candidate's 40 are
+    identical byte for byte to the published 0.6.3's, and each version read the other's.
+  - With snappy-java's Java fallback forced (`org.xerial.snappy.purejava`), one of the four snappy messages had different
+    bytes, as the CHANGELOG warns. The candidate and 0.6.3 both read all 40, and the fallback read 0.6.3's.
+  - The same consumer's over-limit send and receive, and a receive with a damaged body, were refused. It could send 100
+    attributes in total, but not 101, and received 100.
+  - On `main`, Build, PIT, CodeQL, the dependency graph and `supply-chain` passed.
+- **The release itself:**
+  - #265's `clean check` passed locally with the same 472 tests, and all its CI checks passed.
+  - On the merge commit, Build, PIT, CodeQL, the dependency graph and `supply-chain` passed.
+  - The publish from `v0.6.4` (Actions run 52866356609) passed its JDK 25 build and its JDK 17 and 21 tests, then staged
+    and uploaded the publication.
+  - The consumer resolved 0.6.4 from GitHub Packages. The 40 messages it wrote are identical to the candidate's and to
+    0.6.3's, 0.6.3 read them, and 0.6.4 read 0.6.3's on JDK 17. The refusals and the attribute limit were the same as
+    rc.1's.
+  - The published 0.6.4 POM differs from the published 0.6.3 POM only in the project version and the zstd-jni and
+    snappy-java dependency versions.
+- **Not exercised:** live AWS, FIFO delivery, a batch near SQS's size limit, async receive end to end, and the release with
+  an older AWS SDK.
 
 ## 0.6.3 - 2026-12-27
 

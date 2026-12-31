@@ -7,9 +7,9 @@ package io.github.leanish.sqs.codec.algorithms.compression;
 
 /**
  * Thrown when a payload is refused against the limit it's decoded with (the interceptor's
- * {@code maxDecodedPayloadBytes}): decoding (decompressing, or decoding an encoding-only payload) passed it, zstd's
- * one-step retry couldn't fit the output in its largest permitted array, or a declared length is over it. It doesn't
- * establish the payload's actual decoded size. On a fresh send, it's also thrown, before compressing or encoding, for
+ * {@code maxDecodedPayloadBytes}): decoding (decompressing, or decoding an encoding-only payload) passed it, a zstd
+ * payload needs a larger window than it allows, or a declared length is over it. It doesn't establish the payload's
+ * actual decoded size. On a fresh send, it's also thrown, before compressing or encoding, for
  * a payload the interceptor is configured to compress or encode that's over the limit, since receivers with it would
  * refuse it once compressed or encoded.
  */
@@ -34,17 +34,21 @@ public class DecompressedPayloadTooLargeException extends CompressionException {
     }
 
     /**
-     * zstd's one-step retry reported its largest permitted output array too small. That's what zstd reported, not a
-     * measured size: a malformed frame can report it too.
+     * The decoder refused a frame because its window exceeds what {@code maxLength} allows. Its decoded size can still be
+     * under the limit: a streaming writer can declare a large window for a few bytes.
      *
      * @param algorithm the compression algorithm's id
-     * @param ceiling the largest output array the retry may use
+     * @param maxLength the limit
+     * @param cause the decoder's refusal
      * @return the exception to throw
      */
-    static DecompressedPayloadTooLargeException oneStepOutputTooSmall(String algorithm, int ceiling) {
-        return new DecompressedPayloadTooLargeException(
-                algorithm + "'s one-step decoder reported its largest permitted output buffer (" + ceiling
-                        + " bytes) too small");
+    static DecompressedPayloadTooLargeException windowOverLimit(String algorithm, int maxLength, Throwable cause) {
+        DecompressedPayloadTooLargeException exception = new DecompressedPayloadTooLargeException(
+                "The " + algorithm + " frame's window exceeds what the " + maxLength
+                        + "-byte decoded-payload limit allows. For the interceptor, set the limit with "
+                        + "withMaxDecodedPayloadBytes");
+        exception.initCause(cause);
+        return exception;
     }
 
     /**

@@ -42,7 +42,7 @@ Runs on Java 17 or newer, with the AWS SDK v2 `sqs` module your application alre
 
 ## Upgrading from 0.5.x
 
-Clients can move in any order once their traffic passes a few checks. FIFO queues with content-based deduplication need extra care. Read [the checks](docs/reference.md#upgrading-from-05x), and [what 0.7.0 will refuse](docs/reference.md#before-070).
+Clients can move to 0.6.x in any order once their traffic passes a few checks. FIFO queues with content-based deduplication need extra care. Read [the checks](docs/reference.md#upgrading-from-05x), and [what 0.7.0 no longer reads](docs/reference.md#upgrading-to-070).
 
 ## Go deeper
 

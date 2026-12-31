@@ -56,7 +56,7 @@ A tiny compressed message can expand to gigabytes. `maxDecodedPayloadBytes` stop
 
 Two details about memory:
 
-- **Zstd** compresses in one pass, with a buffer about the size of the body, and can't take a body close to 2 GiB. On receive it accepts a frame's window up to the limit, rounded up to a power of two. Until 0.7.0, a frame with a larger window, which 0.5.x could write, is tried again in one step, into an array no larger than the limit. It starts at 1 MiB, or at the limit if that's lower. While the body doesn't fit, it grows up to fourfold, never past the limit, and decodes again.
+- **Zstd** compresses in one pass, with a buffer about the size of the body, and can't take a body close to 2 GiB. On receive it accepts a frame's window up to the limit, rounded up to a power of two. A larger one is usually [refused](#upgrading-to-070), even if the body would fit.
 - **Snappy** states its decoded length up front. A length over the limit is refused before the memory for the decoded body is reserved.
 
 ## Attributes
@@ -82,7 +82,7 @@ If compression, encoding and checksum are all `none`, there is no attribute. Met
 - Pairs are `key=value`, separated by `;`, in any order. Keys and algorithm names ignore case, and spaces around keys and values are trimmed.
 - A repeated key is refused. An unknown key is ignored.
 - Compare checksums in their unpadded form: padding isn't removed for you.
-- Always write `l` when you compress: the length of the original body, not of the compressed or encoded one. In 0.6.x, a trimmed `l` that `Integer.parseInt` reads as non-negative must match the decoded length, and a missing or unusable `l` is treated as absent.
+- Always write `l` when you compress: the length of the original body, not of the compressed or encoded one. A trimmed `l` that `Integer.parseInt` reads as non-negative must match the decoded length, and a missing or unusable `l` is treated as absent.
 
 **Attribute limit:** SQS allows 100 message attributes [in its commercial and GovCloud (US) Regions](https://aws.amazon.com/about-aws/whats-new/2026/12/amazon-sqs-100-message-attributes/), and `x-codec-meta` counts as one. A message with too many fails before it's sent, and its whole batch with it. Producers and relays on 0.6.2 or earlier refuse more than 10, SQS's previous limit, so keep to 10 on any path that still uses them or may roll back to them. Receiving has no such check.
 
@@ -94,9 +94,9 @@ After trimming, `v` must be `1` or `1.<minor>`, where the minor is `0` or an ASC
 
 **What a new minor may do.** Add only what older `1.x` readers can ignore: they must still accept the message, recover the same body and check it with the rules they know. A new algorithm, or a reader that refuses what earlier ones accepted, doesn't qualify. While sqs-codec is 0.x, its release notes explain such a change, rather than a new major version.
 
-**What a later reader may do.** Require a minimum minor, where `1` counts as `1.0`. It then accepts every minor from there to 2147483647, so don't write a larger one. Before a consumer starts requiring one, every message that can still reach it must meet it, including those that come through a relay or a redrive. This version requires none, and neither does the plan for 0.7.0.
+**What a later reader may do.** Require a minimum minor, where `1` counts as `1.0`. It then accepts every minor from there to 2147483647, so don't write a larger one. Before a consumer starts requiring one, every message that can still reach it must meet it, including those that come through a relay or a redrive. This version requires none.
 
-**Before a `1.<minor>` message is sent,** by a writer, a relay or a redrive, every consumer that may receive it must accept it. 0.6.x does. 0.5.x refuses it.
+**Before a `1.<minor>` message is sent,** by a writer, a relay or a redrive, every consumer that may receive it must accept it. 0.6.0 and later do. 0.5.x refuses it.
 
 ### Forwarding a message
 
@@ -147,7 +147,25 @@ try {
 
 **Not from the codec:** a send without a body can fail with `NullPointerException`. JVM errors such as `OutOfMemoryError` pass through.
 
+## Upgrading to 0.7.0
+
+When zstd's streaming decoder refuses a frame because its window (the history it needs to decode) exceeds what `maxDecodedPayloadBytes` allows, 0.7.0 reports that refusal, however small the body is. 0.6.x retried with a one-step decoder. **This doesn't affect zstd frames written by sqs-codec 0.6.x or 0.7.0** when the reader's limit admits the original body and its native build supports that limit. It can affect those of:
+
+- **0.5.x with zstd.** At the default 16 MiB limit, only its `MAXIMUM` level: it can ask for 128 MiB for a few bytes. At lower limits, other levels too.
+- **Other software** that writes zstd with a large window.
+
+One refused message fails the whole receive, or a relay's send. So before upgrading any consumer or relay:
+
+1. **Stop writing them:** upgrade the 0.5.x producers that compress with zstd, and check the frames that other software writes.
+2. **Drain the ones that remain** with the version that reads them today, including delayed and in-flight messages, dead-letter queues and replays. A 0.6.x relay forwards them as they came, so it doesn't convert them.
+
+**Can't do it yet?** Stay on 0.6.x. Raising the limit to 128 MiB also reads those of 0.5.x, but then any message can expand to that size.
+
+A frame that also declares its decoded size may still be read, because zstd can then decode it straight into the output. Those of 0.5.x don't declare it, except an empty one. Don't count on it.
+
 ## Upgrading from 0.5.x
+
+Going to 0.7.0? [Its checks](#upgrading-to-070) apply too: drain with 0.5.x or 0.6.x what 0.7.0 refuses.
 
 Producers and consumers can move to 0.6.x, or back, in any order, once the messages they read pass the checks below. Both versions write `v=1` on fresh sends, and relays preserve the incoming version.
 
@@ -181,16 +199,6 @@ Every message that can still reach it must be readable by 0.5.x. Count retained,
 
 - None may have a `v=1.<minor>`. 0.6.x never writes one, but its relays forward those of other software or a later version.
 - Zstd frames from other software must decode with 0.5.x. Test them with it, especially those with a large window.
-
-### Before 0.7.0
-
-0.7.0 will drop the one-step retry for zstd frames that streaming refuses because of their window. A missing or unusable `l` will still be accepted, although 0.6.0 to 0.6.3 announced otherwise. Before upgrading any consumer or relay:
-
-- **Stop writing them.** Upgrade 0.5.x clients that compress with zstd: at `MAXIMUM`, they can declare a 128 MiB window for a few bytes. Check zstd frames from other software.
-- **Stop forwarding them.** A 0.6.x relay checks such a message and passes it on as it came.
-- **Drain the ones that remain,** including delayed and in-flight messages, dead-letter queues and replays.
-
-zstd can decode some frames with a large window in one pass, so not all of them will fail. Treat them all as if they would.
 
 ## Development
 

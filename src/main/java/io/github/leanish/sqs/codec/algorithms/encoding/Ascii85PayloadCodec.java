@@ -55,10 +55,7 @@ public final class Ascii85PayloadCodec implements PayloadCodec {
                 }
             }
 
-            byte[] encodedChunk = encodeChunk(value);
-            int encodedChunkSize = chunkSize == INPUT_CHUNK_SIZE ? OUTPUT_CHUNK_SIZE : chunkSize + 1;
-            System.arraycopy(encodedChunk, 0, encoded, outputOffset, encodedChunkSize);
-            outputOffset += encodedChunkSize;
+            outputOffset = writeEncodedChars(value, encoded, outputOffset, chunkSize + 1);
         }
         return encoded;
     }
@@ -101,14 +98,15 @@ public final class Ascii85PayloadCodec implements PayloadCodec {
         return decoded;
     }
 
-    private static byte[] encodeChunk(long value) {
-        byte[] encoded = new byte[OUTPUT_CHUNK_SIZE];
+    private static int writeEncodedChars(long value, byte[] target, int offset, int count) {
         long remaining = value;
         for (int index = OUTPUT_CHUNK_SIZE - 1; index >= 0; index--) {
-            encoded[index] = (byte) (remaining % RADIX + ASCII_OFFSET);
+            if (index < count) {
+                target[offset + index] = (byte) (remaining % RADIX + ASCII_OFFSET);
+            }
             remaining /= RADIX;
         }
-        return encoded;
+        return offset + count;
     }
 
     private static long decodeChunk(byte[] encoded, int offset, int chunkSize) {

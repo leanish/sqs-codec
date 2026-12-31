@@ -7,12 +7,9 @@ package io.github.leanish.sqs.codec.algorithms.compression;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.util.Arrays;
 import java.util.Objects;
 
 import com.github.luben.zstd.Zstd;
-import com.github.luben.zstd.ZstdDecompressCtx;
-import com.github.luben.zstd.ZstdException;
 import com.github.luben.zstd.ZstdIOException;
 import com.github.luben.zstd.ZstdInputStreamNoFinalizer;
 import com.google.errorprone.annotations.Immutable;
@@ -27,11 +24,6 @@ public class ZstdCompressor implements Compressor {
 
     private static final String ALGORITHM = "zstd";
     private static final int MIN_WINDOW_LOG = 10;
-    private static final int ONE_STEP_INITIAL_CAPACITY = 1024 * 1024;
-    private static final int ONE_STEP_GROWTH = 4;
-    // HotSpot refuses array lengths close to Integer.MAX_VALUE even with heap to spare (from 2^31 - 32 bytes up, with
-    // -XX:ObjectAlignmentInBytes=256), so this stays clear of them.
-    private static final int MAX_ARRAY_LENGTH = Integer.MAX_VALUE - 64;
     private final CompressionLevel compressionLevel;
 
     public ZstdCompressor() {
@@ -69,9 +61,7 @@ public class ZstdCompressor implements Compressor {
             throw e;
         } catch (ZstdIOException e) {
             if (e.getErrorCode() == Zstd.errFrameParameterWindowTooLarge()) {
-                // Until 0.7.0: 0.5.x streamed its frames, which can declare the level's window (128 MiB at MAXIMUM) even
-                // for a few bytes of input.
-                return decompressInOneStep(payload, maxLength);
+                throw DecompressedPayloadTooLargeException.windowOverLimit(ALGORITHM, maxLength, e);
             }
             throw CompressionException.decompress(ALGORITHM, e);
         } catch (IOException | RuntimeException e) {
@@ -90,61 +80,6 @@ public class ZstdCompressor implements Compressor {
     @Override
     public byte[] decompress(byte[] payload) {
         return Compressor.super.decompress(payload);
-    }
-
-    /**
-     * Decodes the whole payload in one step into an output array of at most {@code maxLength} bytes (or the ceiling of
-     * {@link #oneStepCeiling}, if lower), after streaming refused a frame's window. zstd then uses the output as its
-     * history instead of a separate window buffer, so streaming's window limit doesn't apply here, though native zstd
-     * still validates each frame's parameters (and it still allocates its context). An output shorter than the array is
-     * copied into a trimmed one. The array starts at the smaller of 1 MiB and the ceiling, and grows fourfold, decoding
-     * the payload again, only while zstd reports it too small; it may reach the ceiling, for valid input as for
-     * malformed input. If zstd still reports it too small at the ceiling, the payload is refused without establishing
-     * its decoded size.
-     */
-    private static byte[] decompressInOneStep(byte[] payload, int maxLength) {
-        try (ZstdDecompressCtx context = new ZstdDecompressCtx()) {
-            return decompressInOneStep(context, payload, maxLength);
-        } catch (CompressionException e) {
-            throw e;
-        } catch (RuntimeException e) {
-            throw CompressionException.decompress(ALGORITHM, e);
-        }
-    }
-
-    private static byte[] decompressInOneStep(ZstdDecompressCtx context, byte[] payload, int maxLength) {
-        int ceiling = oneStepCeiling(maxLength);
-        int capacity = Math.min(ceiling, ONE_STEP_INITIAL_CAPACITY);
-        while (true) {
-            byte[] output = new byte[capacity];
-            try {
-                int length = context.decompressByteArray(output, 0, capacity, payload, 0, payload.length);
-                return length == capacity ? output : Arrays.copyOf(output, length);
-            } catch (ZstdException e) {
-                if (e.getErrorCode() != Zstd.errDstSizeTooSmall()) {
-                    throw CompressionException.decompress(ALGORITHM, e);
-                }
-                if (capacity == ceiling) {
-                    throw DecompressedPayloadTooLargeException.oneStepOutputTooSmall(ALGORITHM, ceiling);
-                }
-                capacity = nextCapacity(capacity, ceiling);
-            }
-        }
-    }
-
-    /**
-     * The largest buffer the one-step decoder may use: the limit, or a ceiling just under the array lengths HotSpot
-     * refuses, if smaller.
-     */
-    static int oneStepCeiling(int maxLength) {
-        return Math.min(maxLength, MAX_ARRAY_LENGTH);
-    }
-
-    /**
-     * The next buffer size after {@code capacity} didn't fit: four times larger, at most {@code ceiling}.
-     */
-    static int nextCapacity(int capacity, int ceiling) {
-        return (int) Math.min(ceiling, (long) capacity * ONE_STEP_GROWTH);
     }
 
     /**

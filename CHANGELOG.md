@@ -17,8 +17,7 @@ reference's [Upgrading to 0.7.0](docs/reference.md#upgrading-to-070).
 ### Changed
 - Fresh compressed sends still write `l`. Readers still accept a missing or unusable `l` and check a usable value against
   the decoded length.
-- `DecompressedPayloadTooLargeException` now says when the reason is the frame's window, and names the setting
-  `withMaxDecodedPayloadBytes`.
+- `DecompressedPayloadTooLargeException` now says when the reason is the frame's window.
 - ASCII85 encoding writes into its output directly instead of creating an array for every four bytes. The encoded text
   is the same.
 

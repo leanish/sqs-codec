@@ -56,7 +56,7 @@ A tiny compressed message can expand to gigabytes. `maxDecodedPayloadBytes` stop
 
 Two details about memory:
 
-- **Zstd** compresses in one pass, with a buffer about the size of the body, and can't take a body close to 2 GiB. On receive it accepts a frame's window up to the limit, rounded up to a power of two. A larger one is usually [refused](#upgrading-to-070), even if the body would fit.
+- **Zstd** compresses in one pass, with a buffer about the size of the body, and can't take a body close to 2 GiB. On receive it accepts a frame's window up to the limit, rounded up to a power of two and never less than 1 KiB. A larger one is usually [refused](#upgrading-to-070), even if the body would fit.
 - **Snappy** states its decoded length up front. A length over the limit is refused before the memory for the decoded body is reserved.
 
 ## Attributes
@@ -74,7 +74,7 @@ v=1;c=zstd;e=base64;h=md5;s=t2tngCwK9b7C9eqVQunqfg;l=12
 | `e` | Encoding: `base64`, `ascii85`, `none` | Always | Required. `none` only when `c=none` |
 | `h` | Checksum algorithm: `md5`, `sha256`, `none` | Always | Missing means `none` |
 | `s` | Checksum of the original body, in URL-safe Base64 without padding | Unless `h=none` | Required, and not blank, when `h` names a checksum. Refused when `h=none` |
-| `l` | Length of the original body, before compressing, in UTF-8 bytes | When compressed | Must match the decoded length. Ignored when `c=none` |
+| `l` | Length of the original body, before compressing, in UTF-8 bytes | When compressed | Optional. A usable value must match the decoded length. Ignored when `c=none` |
 
 If compression, encoding and checksum are all `none`, there is no attribute. Metadata that says so is refused.
 
@@ -159,7 +159,7 @@ One refused message fails the whole receive, or a relay's send. So before upgrad
 1. **Stop writing them:** upgrade the 0.5.x producers that compress with zstd, and check the frames that other software writes.
 2. **Drain the ones that remain** with the version that reads them today, including delayed and in-flight messages, dead-letter queues and replays. A 0.6.x relay forwards them as they came, so it doesn't convert them.
 
-**Can't do it yet?** Stay on 0.6.x. Raising the limit to 128 MiB also reads those of 0.5.x, but then any message can expand to that size.
+**Can't do it yet?** Stay on 0.6.x. Raising the decoded-payload limit to 128 MiB also lets 0.7.0 read these legacy frames. It lets any encoded or compressed body decode to that size. For each of these legacy frames being decoded, zstd reserves about 128 MiB of virtual memory outside the Java heap, even if the body is only a few bytes. How much becomes resident depends on the pages touched and the operating system. Allow for concurrent decodes when sizing the process.
 
 A frame that also declares its decoded size may still be read, because zstd can then decode it straight into the output. Those of 0.5.x don't declare it, except an empty one. Don't count on it.
 

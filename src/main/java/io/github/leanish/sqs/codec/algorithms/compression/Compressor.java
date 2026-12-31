@@ -21,8 +21,9 @@ public interface Compressor {
      * @param maxLength the most bytes the payload may decompress to
      * @return the decompressed bytes
      * @throws DecompressedPayloadTooLargeException when decompressing passes {@code maxLength} bytes, when zstd refuses
-     *         a frame because its window is larger than {@code maxLength} allows, even if it would decode to fewer bytes, or
-     *         when the payload declares a decoded length over it (snappy checks its declared length before decoding)
+     *         a frame's window under the configured or native limit even if the body would fit in {@code maxLength}
+     *         bytes, or when the payload declares a decoded length over {@code maxLength} (snappy checks its declared
+     *         length before decoding)
      * @throws CompressionException when the payload can't be decompressed, including a snappy header the library
      *         refuses itself
      * @throws IllegalArgumentException when {@code maxLength} is negative

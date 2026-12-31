@@ -1557,8 +1557,7 @@ class SqsCodecInterceptorTest {
         // zstd frame has a 2 MiB window, over what a 1 MiB limit admits, so it's refused before decoding.)
         ReceiveMessageResponse response = receivedWith(body, "v=1;c=" + compressionAlgorithm.id() + ";e=base64;h=none;l=" + 8 * 1024 * 1024);
         String expectedMessage = compressionAlgorithm == CompressionAlgorithm.ZSTD
-                ? "The zstd frame's window exceeds what the 1048576-byte decoded-payload limit allows. "
-                        + "For the interceptor, set the limit with withMaxDecodedPayloadBytes"
+                ? "The zstd frame's window exceeds what the decoder accepts with a decoded-payload limit of 1048576 bytes"
                 : "Decompressed payload with gzip exceeds 1048576 bytes";
 
         assertThatThrownBy(() -> SqsCodecInterceptor.defaultInterceptor()
@@ -1710,7 +1709,8 @@ class SqsCodecInterceptorTest {
 
         assertThatThrownBy(() -> interceptor.modifyResponse(new ModifyResponseContext(response), new ExecutionAttributes()))
                 .isInstanceOf(DecompressedPayloadTooLargeException.class)
-                .hasMessageContaining("withMaxDecodedPayloadBytes");
+                .hasMessage("The zstd frame's window exceeds what the decoder accepts with a decoded-payload limit of "
+                        + "16777216 bytes");
         assertThatThrownBy(() -> interceptor.modifyRequest(new ModifyRequestContext(preEncoded), new ExecutionAttributes()))
                 .isInstanceOf(DecompressedPayloadTooLargeException.class);
         ReceiveMessageResponse decoded = (ReceiveMessageResponse) interceptor

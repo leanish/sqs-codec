@@ -339,8 +339,20 @@ class CompressionTest {
         assertThat(new ZstdCompressor().decompress(forged, 128 * MIB)).isEmpty();
         assertThatThrownBy(() -> new ZstdCompressor().decompress(forged, 64 * MIB))
                 .isInstanceOf(DecompressedPayloadTooLargeException.class)
-                .hasMessage("The zstd frame's window exceeds what the 67108864-byte decoded-payload limit allows. "
-                        + "For the interceptor, set the limit with withMaxDecodedPayloadBytes")
+                .hasMessage("The zstd frame's window exceeds what the decoder accepts with a decoded-payload limit of "
+                        + "67108864 bytes")
+                .hasCauseInstanceOf(ZstdIOException.class);
+    }
+
+    @Test
+    void decompress_zstdRefusesAWindowTheNativeBuildDoesntSupportAtAnyLimit() {
+        // A window (log 32) that zstd refuses with the same error code as one over the limit.
+        byte[] forged = {0x28, (byte) 0xb5, 0x2f, (byte) 0xfd, 0x00, (byte) 0xb0, 0x01, 0x00, 0x00};
+
+        assertThatThrownBy(() -> new ZstdCompressor().decompress(forged, Integer.MAX_VALUE))
+                .isInstanceOf(DecompressedPayloadTooLargeException.class)
+                .hasMessage("The zstd frame's window exceeds what the decoder accepts with a decoded-payload limit of "
+                        + "2147483647 bytes")
                 .hasCauseInstanceOf(ZstdIOException.class);
     }
 

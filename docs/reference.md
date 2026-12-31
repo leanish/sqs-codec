@@ -56,7 +56,7 @@ A tiny compressed message can expand to gigabytes. `maxDecodedPayloadBytes` stop
 
 Two details about memory:
 
-- **Zstd** compresses in one pass, with a buffer about the size of the body, and can't take a body close to 2 GiB. On receive it accepts a frame's window up to the limit, rounded up to a power of two and never less than 1 KiB. A larger one is usually [refused](#upgrading-to-070), even if the body would fit.
+- **Zstd** compresses in one pass, with a buffer about the size of the body, and can't take a body close to 2 GiB. On receive, buffered decoding refuses a frame whose window exceeds the limit rounded up to a power of two, with a minimum of 1 KiB. Some complete frames [can decode without that check](#upgrading-to-070).
 - **Snappy** states its decoded length up front. A length over the limit is refused before the memory for the decoded body is reserved.
 
 ## Attributes

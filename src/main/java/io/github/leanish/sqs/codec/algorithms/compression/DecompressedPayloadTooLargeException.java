@@ -6,9 +6,9 @@
 package io.github.leanish.sqs.codec.algorithms.compression;
 
 /**
- * Thrown when a payload is refused against the limit it's decoded with (the interceptor's
- * {@code maxDecodedPayloadBytes}): decoding (decompressing, or decoding an encoding-only payload) passed it, a zstd
- * payload needs a larger window than it allows, or a declared length is over it. It doesn't establish the payload's
+ * Thrown when decoding (decompressing, or decoding an encoding-only payload) passes the configured limit (the
+ * interceptor's {@code maxDecodedPayloadBytes}), when zstd refuses a frame's window under that limit or the native
+ * build's own limit, or when a declared decoded length exceeds the configured limit. It doesn't establish the payload's
  * actual decoded size. On a fresh send, it's also thrown, before compressing or encoding, for
  * a payload the interceptor is configured to compress or encode that's over the limit, since receivers with it would
  * refuse it once compressed or encoded.
@@ -34,8 +34,9 @@ public class DecompressedPayloadTooLargeException extends CompressionException {
     }
 
     /**
-     * The decoder refused a frame because its window exceeds what {@code maxLength} allows. Its decoded size can still be
-     * under the limit: a streaming writer can declare a large window for a few bytes.
+     * The decoder refused a frame's window: it exceeds what {@code maxLength} allows, or what the native build supports
+     * at any limit. The decoded size can still be under the limit: a streaming writer can declare a large window for a
+     * few bytes.
      *
      * @param algorithm the compression algorithm's id
      * @param maxLength the limit
@@ -44,9 +45,8 @@ public class DecompressedPayloadTooLargeException extends CompressionException {
      */
     static DecompressedPayloadTooLargeException windowOverLimit(String algorithm, int maxLength, Throwable cause) {
         DecompressedPayloadTooLargeException exception = new DecompressedPayloadTooLargeException(
-                "The " + algorithm + " frame's window exceeds what the " + maxLength
-                        + "-byte decoded-payload limit allows. For the interceptor, set the limit with "
-                        + "withMaxDecodedPayloadBytes");
+                "The " + algorithm + " frame's window exceeds what the decoder accepts with a decoded-payload limit of "
+                        + maxLength + " bytes");
         exception.initCause(cause);
         return exception;
     }

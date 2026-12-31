@@ -3,6 +3,20 @@
 Limitations and evidence gaps that remained when each release shipped, with their impact. Planned fixes are noted where
 agreed.
 
+## 0.7.0
+
+Reviewed: the full change from `v0.6.4` to `v0.7.0-rc.1`. `docs/validation.md` lists the reviews and real runs. 0.7.0 is
+rc.1 with only release metadata changed. The older entries weren't re-checked one by one against 0.7.0.
+
+- **When zstd reports a frame window as too large, 0.7.0 throws `DecompressedPayloadTooLargeException`.** zstd uses the
+  same error code for a window beyond the native build's maximum and a window over the configured limit. For the tested
+  log-32 frame, 0.6.4 threw a generic `CompressionException`. Both versions refuse that frame. The message and Javadoc
+  cover both causes, while the upgrade guide names only the configured limit.
+- **The test for that case assumes a 64-bit native build.** On a 32-bit one it would fail, as other tests already would.
+- **The reference says that 0.6.0 and later accept any `1.<minor>`.** That holds up to 0.7.0. A later version may require a
+  minimum minor, as the same section explains.
+- **The older CHANGELOG entries still name the reference's "Before 0.7.0" section,** which is now "Upgrading to 0.7.0".
+
 ## 0.6.4
 
 Reviewed: the full change from `v0.6.3` to `v0.6.4-rc.1`. `docs/validation.md` lists the reviews and real runs. 0.6.4 is

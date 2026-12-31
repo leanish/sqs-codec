@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented in this file.
 
-## Unreleased
+## 0.7.0 - 2026-12-31
 
 **Before upgrading a consumer or a relay that may still get zstd messages from 0.5.x or other software,** follow the
 reference's [Upgrading to 0.7.0](docs/reference.md#upgrading-to-070).

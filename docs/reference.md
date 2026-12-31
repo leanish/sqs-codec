@@ -3,7 +3,7 @@
 Settings, limits, attributes and exceptions. New here? Start with the [README](../README.md).
 
 ```kotlin
-implementation("io.github.leanish:sqs-codec:0.6.4")
+implementation("io.github.leanish:sqs-codec:0.7.0")
 ```
 
 ## Settings

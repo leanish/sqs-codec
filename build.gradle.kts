@@ -11,8 +11,8 @@ val targetJavaVersion = 17
 val defaultTestRuntimeJavaVersion = 25
 
 dependencies {
-    compileOnly(platform("software.amazon.awssdk:bom:2.61.6"))
-    testImplementation(platform("software.amazon.awssdk:bom:2.61.6"))
+    compileOnly(platform("software.amazon.awssdk:bom:2.61.7"))
+    testImplementation(platform("software.amazon.awssdk:bom:2.61.7"))
     testImplementation(platform("org.testcontainers:testcontainers-bom:2.0.5"))
 
     // Consumers provide AWS SDK versions; keep it compileOnly to avoid forcing a version.
